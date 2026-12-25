@@ -1,0 +1,40 @@
+# Secretos y configuración local (nunca al repo)
+.env
+.env.*
+!.env.example
+config/cuentas.yaml
+config/reglas.yaml
+
+# Datos y caché locales
+*.sqlite
+*.sqlite3
+*.db
+data/
+uploads/
+procesados/
+
+# Extractos reales (solo fixtures anonimizados en backend/tests/fixtures)
+*.pdf
+*.xlsx
+*.csv
+!backend/tests/fixtures/**
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Sistema / editores
+.DS_Store
+.idea/
+.vscode/
