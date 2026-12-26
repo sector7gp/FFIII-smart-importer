@@ -49,6 +49,7 @@ export const es = {
     sinPendientes: 'No hay extractos pendientes de cargar.',
     yaSubido: (fecha: string, estado: string) => `Ya lo habías subido el ${fecha} (${estado}).`,
     yaCargado: 'Lo ya cargado va a salir como duplicado.',
+    cargaDeshecha: 'La carga se deshizo. Entrá a Revisar para cargarla de nuevo.',
     cargaIncompleta: 'La última carga no se completó. Entrá a Revisar para reintentar.',
     cuentaDe: (archivo: string) => `Cuenta de ${archivo}`,
     asignar: 'Asignar',
@@ -116,7 +117,7 @@ export const es = {
     cargado: 'Cargado',
     ajuste: 'Automático: compensa los centavos de los consumos en dólares',
     cuota: (cuota: string) => `Cuota ${cuota}`,
-    posibleTransferencia: 'Posible transferencia',
+    posibleTransferencia: 'Posible transferencia: elegí la otra cuenta o indicá que no lo es',
     excluir: 'Excluir',
     incluir: 'Incluir',
     sinCategoria: 'Sin categoría',
@@ -124,6 +125,7 @@ export const es = {
     transferencia: 'Transferencia',
     transferenciaCon: 'Transferencia con',
     noEsTransferencia: 'No es transferencia',
+    noEsTransferenciaDe: (descripcion: string) => `No es transferencia: ${descripcion}`,
     confirmar: 'Confirmar',
     confirmarCategoriaDe: (descripcion: string) => `Confirmar categoría de ${descripcion}`,
   },
@@ -148,11 +150,21 @@ export const es = {
     aviso: 'Una vez cargados, solo se pueden cambiar o borrar en Firefly.',
     sinCategoria: (n: number) =>
       n === 1 ? 'Hay 1 sin categoría: se carga igual.' : `Hay ${n} sin categoría: se cargan igual.`,
+    posiblesTransferencias: (n: number) =>
+      n === 1
+        ? 'Hay 1 posible transferencia sin definir: no se va a cargar.'
+        : `Hay ${n} posibles transferencias sin definir: no se van a cargar.`,
     cancelar: 'Cancelar',
     confirmar: 'Sí, cargar',
     guardando: 'Guardando correcciones…',
     completa: 'Cargado en Firefly',
     incompleta: 'La carga no se completó',
+    deshecha: 'La carga se deshizo',
+    deshechaAviso: 
+      'Los movimientos de los lotes deshechos se borraron de Firefly. Podés corregirlos y cargarlos de nuevo.',
+    lotes: 'Tags en Firefly',
+    lote: (tag: string, cargados: number) => `${tag}: ${cargados} ${cargados === 1 ? 'movimiento' : 'movimientos'}`,
+    loteDeshecho: (momento: string) => `deshecho el ${momento}`,
     resultado: (cargados: number, salteados: number, errores: number) =>
       `Cargados: ${cargados}. Salteados (duplicados y excluidos): ${salteados}. Con error: ${errores}.`,
     ultimoIntento: (momento: string) => `Último intento: ${momento}`,
@@ -166,6 +178,8 @@ export const es = {
     conError: (n: number) => `Con error: ${n}`,
     nuevos: (n: number) => `Nuevos: ${n}`,
     duplicados: (n: number) => `Duplicados: ${n}`,
+    lote: (id: string) => `Lote ${id}`,
+    loteDeshecho: (id: string) => `Lote ${id} (deshecho)`,
     ver: 'Ver',
     verArchivo: (archivo: string) => `Ver ${archivo}`,
     elegirCuenta: 'Elegir cuenta',

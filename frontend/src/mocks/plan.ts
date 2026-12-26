@@ -101,6 +101,17 @@ const MOVIMIENTOS: Movimiento[] = [
     flags: ['ajuste_dolares'],
   },
 ]
+/** Con "pago" en el nombre del archivo, no se sabe desde qué cuenta se pagó `m_1`. */
+function movimientosDe({ archivo }: Subida): Movimiento[] {
+  if (!/pago/i.test(archivo)) return MOVIMIENTOS
+  return MOVIMIENTOS.map((movimiento) =>
+    movimiento.id === 'm_1'
+      ? { ...movimiento, tipo: 'ingreso', contraparte: null, flags: ['posible_transferencia'] }
+      : movimiento,
+  )
+}
+const esPosible = ({ flags }: Movimiento) => flags.includes('posible_transferencia')
+
 const AJUSTE = MOVIMIENTOS.at(-1)!
 
 /** Deja el ajuste solo si queda algún consumo en dólares (en el mock hay uno). */
@@ -137,7 +148,7 @@ function resumir(movimientos: Movimiento[]): Resumen {
     duplicados: movimientos.filter(({ estado }) => estado === 'duplicado').length,
     excluidos: movimientos.filter(({ estado }) => estado === 'excluido').length,
     transferencias: delExtracto.length - comunes.length,
-    sin_categoria: comunes.filter(({ categoria }) => categoria === null).length,
+    sin_categoria: comunes.filter((m) => m.categoria === null && !esPosible(m)).length,
     totales: (['ARS', 'USD'] as const)
       .filter((moneda) => delExtracto.some((movimiento) => movimiento.moneda === moneda))
       .map((moneda) => ({ moneda, entradas: sumar(moneda, 1), salidas: sumar(moneda, -1) })),
@@ -151,16 +162,22 @@ function terminarCarga(subida: Subida): Subida {
     ...movimiento,
     cargado:
       movimiento.cargado ||
-      (movimiento.estado === 'nuevo' && !(conError && movimiento.id === 'm_4')),
+      (movimiento.estado === 'nuevo' &&
+        !esPosible(movimiento) &&
+        !(conError && movimiento.id === 'm_4')),
   }))
   planes[subida.id] = movimientos
   const cargados = movimientos.filter(({ cargado }) => cargado).length
   const errores = movimientos
     .filter(({ estado, cargado }) => estado === 'nuevo' && !cargado)
-    .map(({ id }) => ({
-      movimiento_id: id,
-      mensaje: 'Firefly no respondió. Volvé a intentar la carga.',
+    .map((movimiento) => ({
+      movimiento_id: movimiento.id,
+      mensaje: esPosible(movimiento)
+        ? 'Falta indicar desde qué cuenta se pagó, o que no es una transferencia.'
+        : 'Firefly no respondió. Volvé a intentar la carga.',
     }))
+  const lotes = subida.resultado?.lotes ?? []
+  const enEsteIntento = cargados - lotes.reduce((total, lote) => total + lote.cargados, 0)
   return {
     ...subida,
     estado: errores.length > 0 ? 'listo_para_revisar' : 'cargado',
@@ -169,6 +186,15 @@ function terminarCarga(subida: Subida): Subida {
       cargados,
       salteados: movimientos.filter(({ estado }) => estado !== 'nuevo').length,
       errores,
+      lotes: [
+        ...lotes,
+        {
+          lote_id: `2026-12-20T10-32-lote-00${lotes.length + 1}`,
+          creado: '2026-12-20T10:32:31-03:00',
+          cargados: enEsteIntento,
+          revertido: null,
+        },
+      ],
     },
   }
 }
@@ -189,7 +215,7 @@ export const handlersPlan = [
       return estadoInvalido(subida)
     }
     const yaCargada = subida.estado === 'cargado'
-    const movimientos = (planes[subida.id] ??= MOVIMIENTOS.map((movimiento) => ({
+    const movimientos = (planes[subida.id] ??= movimientosDe(subida).map((movimiento) => ({
       ...movimiento,
       cargado: yaCargada && movimiento.estado === 'nuevo',
     })))

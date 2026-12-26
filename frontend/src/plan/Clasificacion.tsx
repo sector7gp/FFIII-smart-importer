@@ -1,6 +1,6 @@
 import type { CambioMovimiento, Categoria, Cuenta, Movimiento } from '../api/esquema'
 import { useTextos } from '../i18n/idioma'
-import type { useCorregir } from './plan'
+import { esPosibleTransferencia, type useCorregir } from './plan'
 
 // Valores del desplegable: '' saca lo que haya; el prefijo distingue categorías de cuentas.
 const CATEGORIA = 'categoria:'
@@ -57,12 +57,17 @@ export function Clasificacion(props: Props) {
   }
 
   // Mientras se guarda se ve lo elegido; si falla, vuelve lo que había.
-  const enviado = corregir.isPending ? valorDeCambio(corregir.variables) : undefined
+  const descartaTransferencia = !esTransferencia && corregir.variables?.contraparte === null
+  const enviado =
+    corregir.isPending && !descartaTransferencia ? valorDeCambio(corregir.variables) : undefined
 
   // Lo que ya tiene el movimiento se ofrece siempre, aunque no se hayan podido leer las listas.
   const categorias = props.categorias?.map(({ nombre }) => nombre) ?? []
   if (categoria !== null && !categorias.includes(categoria)) categorias.unshift(categoria)
-  const cuentas = props.contrapartes.map(({ clave }) => clave)
+  // El back solo acepta cuentas en la misma moneda: el extracto no dice cuánto salió en la otra.
+  const cuentas = props.contrapartes
+    .filter(({ moneda }) => moneda === movimiento.moneda)
+    .map(({ clave }) => clave)
   if (contraparte !== null && !cuentas.includes(contraparte)) cuentas.unshift(contraparte)
 
   return (
@@ -92,16 +97,28 @@ export function Clasificacion(props: Props) {
             ))}
           </>
         )}
-        <optgroup label={t.movimiento.transferenciaCon}>
-          {cuentas.map((clave) => (
-            <option key={clave} value={CUENTA + clave}>
-              {props.nombreCuenta(clave)}
-            </option>
-          ))}
-        </optgroup>
+        {cuentas.length > 0 && (
+          <optgroup label={t.movimiento.transferenciaCon}>
+            {cuentas.map((clave) => (
+              <option key={clave} value={CUENTA + clave}>
+                {props.nombreCuenta(clave)}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
       {esTransferencia && <small>{t.movimiento.transferencia}</small>}
       {origen !== null && <small>{t.origenes[origen]}</small>}
+      {esPosibleTransferencia(movimiento) && (
+        <button
+          type="button"
+          aria-label={t.movimiento.noEsTransferenciaDe(descripcion)}
+          onClick={() => corregir.mutate({ contraparte: null })}
+          disabled={corregir.isPending}
+        >
+          {t.movimiento.noEsTransferencia}
+        </button>
+      )}
       {origen === 'haiku' && (
         <button
           type="button"

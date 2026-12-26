@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { errorApi } from '../mocks/error'
 import { server } from '../mocks/server'
 import { iniciarSesionMock } from '../mocks/sesion'
+import { guardarSubidaMock, subidasDe } from '../mocks/subidas'
 import { renderizar } from '../test/renderizar'
 
 beforeEach(() => iniciarSesionMock('usuario1'))
@@ -75,7 +76,7 @@ test('con errores, los detalla y permite reintentar solo lo que falta', async ()
 
   const resultado = await screen.findByRole('region', { name: 'La carga no se completó' })
   expect(resultado).toHaveTextContent('Cargados: 5.')
-  expect(within(resultado).getByRole('listitem')).toHaveTextContent(
+  expect(within(resultado).getAllByRole('listitem')[0]).toHaveTextContent(
     '14/12/2026 TIENDA EJEMPLO (-$ 12.500,00): Firefly no respondió.',
   )
 
@@ -147,4 +148,59 @@ test('sin movimientos nuevos no ofrece cargar', async () => {
   }
   expect(await screen.findByText('No hay movimientos nuevos para cargar.')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Cargar en Firefly' })).not.toBeInTheDocument()
+})
+
+test('una posible transferencia no se carga hasta definirla', async () => {
+  await revisar('visa_pago.pdf')
+  const pago = screen.getByRole('row', { name: /SU PAGO EN PESOS/ })
+  expect(pago).toHaveTextContent('Posible transferencia')
+  await userEvent.click(await boton('Cargar en Firefly'))
+  const panel = screen.getByRole('region', { name: '¿Cargar 5 movimientos en Firefly?' })
+  expect(panel).toHaveTextContent('Hay 1 posible transferencia sin definir: no se va a cargar.')
+
+  await userEvent.click(await boton('No es transferencia: SU PAGO EN PESOS'))
+  expect(
+    await screen.findByRole('region', { name: '¿Cargar 6 movimientos en Firefly?' }),
+  ).toHaveTextContent('Hay 2 sin categoría')
+  expect(pago).not.toHaveTextContent('Posible transferencia')
+})
+
+test('muestra los lotes con su tag', async () => {
+  const consultar = await revisar()
+  await userEvent.click(await boton('Cargar en Firefly'))
+  await userEvent.click(await boton('Sí, cargar'))
+  await screen.findByText(/Cargando en Firefly…/)
+  await consultar()
+  expect(await screen.findByRole('region', { name: 'Cargado en Firefly' })).toHaveTextContent(
+    'ff3imp:2026-12-20T10-32-lote-001: 6 movimientos',
+  )
+})
+
+test('una carga deshecha no se muestra como fallida y se puede volver a cargar', async () => {
+  await revisar()
+  const [subida] = subidasDe('usuario1')
+  guardarSubidaMock('usuario1', {
+    ...subida!,
+    resultado: {
+      finalizado: '2026-12-20T10:32:40-03:00',
+      cargados: 0,
+      salteados: 2,
+      errores: [],
+      lotes: [
+        {
+          lote_id: '2026-12-20T10-32-lote-001',
+          creado: '2026-12-20T10:32:31-03:00',
+          cargados: 6,
+          revertido: '2026-12-20T11:00:00-03:00',
+        },
+      ],
+    },
+  })
+  await userEvent.click(screen.getByRole('link', { name: 'Subir' }))
+  expect(await screen.findByText(/La carga se deshizo. Entrá a Revisar/)).toBeVisible()
+  await userEvent.click(screen.getByRole('link', { name: 'Revisar visa_dic.pdf' }))
+  expect(await screen.findByRole('region', { name: 'La carga se deshizo' })).toHaveTextContent(
+    'deshecho el 20/12/2026 11:00',
+  )
+  expect(await boton('Cargar en Firefly')).toBeVisible()
 })

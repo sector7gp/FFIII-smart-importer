@@ -4,7 +4,7 @@ import { Importe } from '../formato/Importe'
 import { textoError } from '../i18n/errores'
 import { useTextos } from '../i18n/idioma'
 import { Clasificacion } from './Clasificacion'
-import { esAjuste, useCorregir } from './plan'
+import { esAjuste, esPosibleTransferencia, useCorregir } from './plan'
 
 interface Props {
   subidaId: string
@@ -36,7 +36,7 @@ export function FilaMovimiento(props: Props) {
         {descripcion}
         {ajuste && <small>{t.movimiento.ajuste}</small>}
         {cuota !== null && <small>{t.movimiento.cuota(cuota)}</small>}
-        {movimiento.flags.includes('posible_transferencia') && (
+        {editable && estado === 'nuevo' && esPosibleTransferencia(movimiento) && (
           <small>{t.movimiento.posibleTransferencia}</small>
         )}
       </th>

@@ -130,6 +130,20 @@ const CARGADA: Subida = {
     cargados: 11,
     salteados: 1,
     errores: [],
+    lotes: [
+      {
+        lote_id: '2026-10-25T09-33-lote-001',
+        creado: '2026-10-25T09:33:05-03:00',
+        cargados: 11,
+        revertido: '2026-10-25T09:38:20-03:00',
+      },
+      {
+        lote_id: '2026-10-25T09-41-lote-001',
+        creado: '2026-10-25T09:41:03-03:00',
+        cargados: 11,
+        revertido: null,
+      },
+    ],
   },
 }
 

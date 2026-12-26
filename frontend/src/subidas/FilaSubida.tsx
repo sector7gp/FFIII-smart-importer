@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { Subida } from '../api/esquema'
+import { seDeshizo } from '../carga/lotes'
 import { formatearFecha } from '../formato/formato'
 import { Periodo } from '../formato/Periodo'
 import { textoError, textoRechazo } from '../i18n/errores'
@@ -56,7 +57,9 @@ export function FilaSubida({ subida, nombreCuenta }: Props) {
       <td>
         <span className={estado === 'rechazado' ? 'error' : undefined}>{t.estadosSubida[estado]}</span>
         {estado === 'listo_para_revisar' && subida.resultado && (
-          <small className="error">{t.subir.cargaIncompleta}</small>
+          <small className={seDeshizo(subida) ? undefined : 'error'}>
+            {seDeshizo(subida) ? t.subir.cargaDeshecha : t.subir.cargaIncompleta}
+          </small>
         )}
         {subida.motivo_rechazo && <small>{textoRechazo(t, subida.motivo_rechazo)}</small>}
       </td>

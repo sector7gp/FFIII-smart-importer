@@ -48,6 +48,7 @@ export const en: Textos = {
     sinPendientes: 'There are no statements waiting to be imported.',
     yaSubido: (fecha, estado) => `You already uploaded this file on ${fecha} (${estado}).`,
     yaCargado: 'Anything already imported will show up as a duplicate.',
+    cargaDeshecha: 'The import was undone. Go to Review to import it again.',
     cargaIncompleta: 'The last import did not finish. Go to Review to retry.',
     cuentaDe: (archivo) => `Account for ${archivo}`,
     asignar: 'Assign',
@@ -113,7 +114,7 @@ export const en: Textos = {
     cargado: 'Imported',
     ajuste: 'Automatic: offsets the cents from purchases in dollars',
     cuota: (cuota) => `Installment ${cuota}`,
-    posibleTransferencia: 'Possible transfer',
+    posibleTransferencia: 'Possible transfer: choose the other account or mark it as not one',
     excluir: 'Exclude',
     incluir: 'Include',
     sinCategoria: 'Uncategorized',
@@ -121,6 +122,7 @@ export const en: Textos = {
     transferencia: 'Transfer',
     transferenciaCon: 'Transfer with',
     noEsTransferencia: 'Not a transfer',
+    noEsTransferenciaDe: (descripcion) => `Not a transfer: ${descripcion}`,
     confirmar: 'Confirm',
     confirmarCategoriaDe: (descripcion) => `Confirm category for ${descripcion}`,
   },
@@ -138,11 +140,21 @@ export const en: Textos = {
       n === 1
         ? '1 is uncategorized: it will be imported anyway.'
         : `${n} are uncategorized: they will be imported anyway.`,
+    posiblesTransferencias: (n) =>
+      n === 1
+        ? '1 possible transfer is still undecided: it will not be imported.'
+        : `${n} possible transfers are still undecided: they will not be imported.`,
     cancelar: 'Cancel',
     confirmar: 'Yes, import',
     guardando: 'Saving changes…',
     completa: 'Imported into Firefly',
     incompleta: 'The import did not finish',
+    deshecha: 'The import was undone',
+    deshechaAviso: 
+      'The transactions in the undone batches were deleted from Firefly. You can fix them and import again.',
+    lotes: 'Tags in Firefly',
+    lote: (tag, cargados) => `${tag}: ${cargados} ${cargados === 1 ? 'transaction' : 'transactions'}`,
+    loteDeshecho: (momento) => `undone on ${momento}`,
     resultado: (cargados, salteados, errores) =>
       `Imported: ${cargados}. Skipped (duplicates and excluded): ${salteados}. Failed: ${errores}.`,
     ultimoIntento: (momento) => `Last attempt: ${momento}`,
@@ -156,6 +168,8 @@ export const en: Textos = {
     conError: (n) => `Failed: ${n}`,
     nuevos: (n) => `New: ${n}`,
     duplicados: (n) => `Duplicates: ${n}`,
+    lote: (id) => `Batch ${id}`,
+    loteDeshecho: (id) => `Batch ${id} (undone)`,
     ver: 'View',
     verArchivo: (archivo) => `View ${archivo}`,
     elegirCuenta: 'Choose account',
