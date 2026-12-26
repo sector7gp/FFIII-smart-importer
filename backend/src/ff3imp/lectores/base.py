@@ -2,10 +2,14 @@
 
 import re
 import subprocess
+import warnings
+import zipfile
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
+
+import openpyxl
 
 from ff3imp.modelo import LotePorFuente, Moneda, MovimientoCrudo
 
@@ -29,6 +33,53 @@ class LectorPDF(Protocol):
     def reconoce(self, texto: str) -> bool: ...
 
     def leer(self, texto: str, archivo: str, anio: int | None = None) -> LotePorFuente: ...
+
+
+Tabla = list[list[str]]
+_MAX_XLSX = 100_000_000  # descomprimido: un xlsx chico puede ocupar gigas al abrirlo
+
+
+class Lector[C](Protocol):
+    """Lector de un extracto de cuenta, a partir de su texto (CSV) o de su tabla (Excel)."""
+
+    formato: str
+
+    def reconoce(self, contenido: C) -> bool: ...
+
+    def identidad(self, contenido: C) -> str:
+        """La parte que dice de quién es. Un extracto también nombra cuentas de otras personas."""
+        ...
+
+    def leer(self, contenido: C, archivo: str, anio: int | None = None) -> LotePorFuente: ...
+
+
+def tabla_de_xlsx(ruta: Path) -> Tabla:
+    """Celdas de la primera hoja, como texto."""
+    try:
+        # Abierto acá: a una ruta sin extensión .xlsx, openpyxl la rechaza.
+        with ruta.open("rb") as archivo:
+            with zipfile.ZipFile(archivo) as z:
+                if sum(i.file_size for i in z.infolist()) > _MAX_XLSX:
+                    raise ErrorLectura("El Excel es demasiado grande.")
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # el del Galicia no trae estilos
+                libro = openpyxl.load_workbook(archivo, read_only=True, data_only=True)
+            return [
+                ["" if celda is None else str(celda) for celda in fila]
+                for fila in libro.worksheets[0].iter_rows(values_only=True)
+            ]
+    except ErrorLectura:
+        raise
+    except Exception:  # openpyxl lanza de todo ante un archivo dañado
+        raise ErrorLectura("No se pudo abrir el Excel: está dañado o tiene contraseña.") from None
+
+
+def texto_de_csv(ruta: Path) -> str:
+    contenido = ruta.read_bytes()
+    try:
+        return contenido.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return contenido.decode("latin-1")
 
 
 def texto_de_pdf(ruta: Path) -> str:

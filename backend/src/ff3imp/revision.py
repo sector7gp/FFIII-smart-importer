@@ -7,10 +7,8 @@ from ff3imp.categorizar import SIN_CATEGORIA
 from ff3imp.config import Cuenta
 from ff3imp.ff3 import TransaccionFF3
 from ff3imp.modelo import LotePorFuente
-from ff3imp.plan import AJUSTE, Plan, ajuste_dolares, duplicados
+from ff3imp.plan import AJUSTE, POSIBLE_TRANSFERENCIA, Plan, ajuste_dolares, duplicados
 from ff3imp.subidas import EstadoInvalido, FilaSubida
-
-POSIBLE_TRANSFERENCIA = "posible_transferencia"
 
 
 class DatosInvalidos(Exception):
@@ -26,9 +24,9 @@ def filas_de(plan: Plan) -> list[FilaSubida]:
     for i, f in enumerate(plan.filas, 1):
         m = f.movimiento
         if m.tipo == "transferencia" and m.contraparte is None:
-            # Es un pago, pero cuentas.yaml no dice desde qué cuenta: lo tiene que indicar el
-            # usuario.
-            m = m.model_copy(update={"tipo": "ingreso", "flags": [POSIBLE_TRANSFERENCIA]})
+            # Falta saber la otra cuenta: la tiene que indicar el usuario.
+            tipo = "ingreso" if m.importe > 0 else "gasto"
+            m = m.model_copy(update={"tipo": tipo, "flags": [POSIBLE_TRANSFERENCIA]})
         filas.append(
             FilaSubida(
                 id=f"m_{i}",

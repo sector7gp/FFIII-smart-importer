@@ -50,6 +50,9 @@ class TransaccionFF3(BaseModel):
     # Importe con signo (negativo = sale de la cuenta), también en la moneda extranjera si tiene.
     importes: dict[str, Decimal]
     external_id: str | None
+    descripcion: str = ""
+    es_transferencia: bool = False
+    etiquetas: list[str] = []
 
 
 class Categorizada(BaseModel):
@@ -123,9 +126,13 @@ class ClienteFF3:
             if t.get("category_name") and t.get("type") in ("withdrawal", "deposit")
         ]
 
-    def ids_con_etiqueta(self, etiqueta: str) -> set[str]:
-        """Ids de las transacciones que tienen la etiqueta."""
-        filas = self._listar("search/transactions", query=f'tag_is:"{etiqueta}"')
+    def ids_con_etiqueta(self, etiqueta: str, creadas_desde: date) -> set[str]:
+        """Ids de las transacciones que tienen la etiqueta.
+
+        Solo por etiqueta, Firefly recorre todo lo que tenga alguna y tarda minutos.
+        """
+        consulta = f'tag_is:"{etiqueta}" created_at_after:"{creadas_desde.isoformat()}"'
+        filas = self._listar("search/transactions", query=consulta)
         return {str(id_) for id_, atributos in filas if _todas_con(etiqueta, atributos)}
 
     def tiene_etiqueta(self, id_: str, etiqueta: str) -> bool:
@@ -147,15 +154,6 @@ class ClienteFF3:
         except httpx.TransportError as e:
             raise ErrorFF3(f"Se cortó la conexión con Firefly ({type(e).__name__}).") from None
         self._verificar(resp)
-
-    def external_ids(self, etiqueta: str) -> set[str]:
-        """`external_id` de todo lo que tiene la etiqueta, sin importar la fecha ni la cuenta."""
-        filas = self._listar("search/transactions", query=f'tag_is:"{etiqueta}"')
-        return {
-            t["external_id"]
-            for t in _partes(filas)
-            if t.get("external_id") and etiqueta in (t.get("tags") or [])
-        }
 
     def crear(self, transaccion: dict[str, Any]) -> str:
         """Crea una transacción y devuelve su id.
@@ -263,6 +261,9 @@ def _transaccion(t: dict[str, Any], cuenta_id: str) -> TransaccionFF3:
         fecha=date.fromisoformat(t["date"][:10]),
         importes=importes,
         external_id=t.get("external_id") or None,
+        descripcion=t.get("description") or "",
+        es_transferencia=t.get("type") == "transfer",
+        etiquetas=t.get("tags") or [],
     )
 
 

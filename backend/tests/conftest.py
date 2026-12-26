@@ -68,6 +68,11 @@ usuarios:
         pagos_desde: { ARS: caja, USD: caja_usd }
       nacion: { ff3_id: 4, moneda: ARS, formato: visa_nacion, tarjetas: ["9999"] }
       mp: { ff3_id: 5, moneda: ARS, formato: mp_mastercard_pdf, tarjetas: ["4444"] }
+      galicia:
+        { ff3_id: 6, moneda: ARS, formato: galicia_xlsx, identificadores: ["7654321"] }
+      galicia_usd: { ff3_id: 7, moneda: USD, formato: galicia_xlsx }
+      bna: { ff3_id: 8, moneda: ARS, formato: bna_csv, identificadores: ["20-11111111-2"] }
+      mp_cuenta: { ff3_id: 9, moneda: ARS, formato: mp_csv }
 """
 
 
@@ -91,13 +96,14 @@ def config(raiz):
 
 
 @pytest.fixture
-def planear(config, ff3, monkeypatch):
+def planear(config, raiz, ff3, monkeypatch):
     monkeypatch.setattr(
         "ff3imp.lectores.texto_de_pdf", lambda ruta: (FIXTURES / f"{ruta.stem}.txt").read_text()
     )
 
     def _planear(formato="visa_galicia_v1", **opciones):
-        archivo = Path(f"{formato}.pdf")
+        archivo = raiz / f"{formato}.pdf"
+        archivo.write_bytes(b"%PDF-")
         return servicio.preparar_plan(
             config, "usuario1", archivo, transporte=ff3.transporte, **opciones
         )

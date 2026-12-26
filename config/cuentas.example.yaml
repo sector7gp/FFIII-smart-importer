@@ -11,7 +11,7 @@ usuarios:
     token_env: FF3_TOKEN_USUARIO1
     cuentas:
       galicia_ca:
-        { ff3_id: null, moneda: ARS, formato: galicia_xlsx, identificadores: [] }
+        { ff3_id: null, moneda: ARS, formato: galicia_xlsx, identificadores: ["<ult7-nro-cuenta>"] }
       galicia_ca_usd:
         { ff3_id: null, moneda: USD, formato: galicia_xlsx, identificadores: [] }
       visa_galicia:
@@ -35,6 +35,8 @@ usuarios:
         identificadores: ["<cuit>"]
       mp_cuenta:
         { ff3_id: null, moneda: ARS, formato: mp_csv, identificadores: [] }
+      nacion_ca:
+        { ff3_id: null, moneda: ARS, formato: bna_csv, identificadores: [] }
       payoneer:
         { ff3_id: null, moneda: USD, formato: payoneer_csv, identificadores: [] }
       fima: # solo como contraparte de transferencias
