@@ -26,6 +26,9 @@ _PAGO = re.compile(r"^(SU PAGO|PAGO DEL RESUMEN)\b", re.IGNORECASE)
 class Fila(BaseModel):
     movimiento: Movimiento
     estado: Literal["nuevo", "duplicado"]
+    categoria_origen: str | None = None
+    # Cuenta para el ajuste de centavos: todo, salvo lo que ya estaba en Firefly por otra vía.
+    compensa: bool = True
 
 
 class Plan(BaseModel):
@@ -56,33 +59,46 @@ def armar_plan(
         _como_transferencia(m, cuenta) if _es_pago(m) else m
         for m in normalizar(lote, nombre_usuario, clave, tarjeta)
     ]
-    ids = {*ids_importados, *(t.external_id for t in existentes if t.external_id)}
-    propios = {m.external_id for m in movimientos if m.external_id in ids}
-    # Lo que cargó ff3imp se reconoce por id: solo lo demás se compara por fecha e importe.
-    previas = [t for t in existentes if t.external_id not in propios.union(ids_importados)]
-    coincidentes = _coincidentes([m for m in movimientos if m.external_id not in ids], previas)
+    propios, coincidentes = duplicados(movimientos, existentes, ids_importados)
 
     filas = [
         Fila(
             movimiento=m,
             estado="duplicado" if m.external_id in propios | coincidentes else "nuevo",
+            compensa=m.external_id not in coincidentes,
         )
         for m in movimientos
     ]
     # El ajuste compensa todo lo que carga ff3imp, incluso lo cargado en un intento anterior.
     a_compensar = [m for m in movimientos if m.external_id not in coincidentes]
-    if ajuste := _ajuste_dolares(lote, nombre_usuario, clave, cuenta, a_compensar):
+    ids = {*ids_importados, *(t.external_id for t in existentes)}
+    if ajuste := ajuste_dolares(lote, nombre_usuario, clave, cuenta, a_compensar):
         estado = "duplicado" if ajuste.external_id in ids else "nuevo"
         filas.append(Fila(movimiento=ajuste, estado=estado))
 
-    plan = Plan(usuario=nombre_usuario, cuenta=clave, controles=controlar_saldo(lote), filas=filas)
+    return Plan(usuario=nombre_usuario, cuenta=clave, controles=controlar_saldo(lote), filas=filas)
+
+
+def verificar_contrapartes(plan: Plan) -> None:
     for m in plan.nuevos:
         if m.tipo == "transferencia" and m.contraparte is None:
             raise ErrorConfig(
-                f"Falta indicar en cuentas.yaml desde qué cuenta se paga {clave} en {m.moneda}"
-                " (pagos_desde)."
+                f"Falta indicar en cuentas.yaml desde qué cuenta se paga {plan.cuenta}"
+                f" en {m.moneda} (pagos_desde)."
             )
-    return plan
+
+
+def duplicados(
+    movimientos: Collection[Movimiento],
+    existentes: Collection[TransaccionFF3],
+    ids_importados: Collection[str],
+) -> tuple[set[str], set[str]]:
+    """Movimientos que ya están en Firefly: los que tienen nuestro id y los que coinciden."""
+    ids = {*ids_importados, *(t.external_id for t in existentes if t.external_id)}
+    propios = {m.external_id for m in movimientos if m.external_id in ids}
+    # Lo que cargó ff3imp se reconoce por id: solo lo demás se compara por fecha e importe.
+    previas = [t for t in existentes if t.external_id not in propios.union(ids_importados)]
+    return propios, _coincidentes([m for m in movimientos if m.external_id not in ids], previas)
 
 
 def rango(lote: LotePorFuente) -> tuple[date, date]:
@@ -133,7 +149,7 @@ def _como_transferencia(m: Movimiento, cuenta: Cuenta) -> Movimiento:
     )
 
 
-def _ajuste_dolares(
+def ajuste_dolares(
     lote: LotePorFuente,
     usuario: str,
     clave: str,

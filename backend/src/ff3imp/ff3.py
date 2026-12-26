@@ -172,7 +172,7 @@ class ClienteFF3:
         except httpx.TransportError as e:
             raise ErrorFF3(
                 f"Se cortó la conexión con Firefly ({type(e).__name__}): no se sabe si el último"
-                " movimiento se cargó. Volvé a correr el plan para comprobarlo."
+                " movimiento se cargó. Al volver a cargar se comprueba."
             ) from None
         if resp.status_code == 422:
             raise RechazoFF3(f"Firefly rechazó el movimiento: {_mensaje(resp)}")
