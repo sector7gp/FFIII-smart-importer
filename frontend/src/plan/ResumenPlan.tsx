@@ -1,22 +1,24 @@
 import type { Resumen } from '../api/esquema'
 import { Importe } from '../formato/Importe'
+import { useTextos } from '../i18n/idioma'
 import estilos from './ResumenPlan.module.css'
 
 export function ResumenPlan({ resumen }: { resumen: Resumen }) {
+  const t = useTextos()
   return (
-    <dl className={estilos.resumen} aria-label="Resumen">
-      <Dato nombre="Nuevos">{resumen.nuevos}</Dato>
-      <Dato nombre="Duplicados">{resumen.duplicados}</Dato>
-      <Dato nombre="Excluidos">{resumen.excluidos}</Dato>
-      <Dato nombre="Transferencias">{resumen.transferencias}</Dato>
-      <Dato nombre="Sin categoría">{resumen.sin_categoria}</Dato>
+    <dl className={estilos.resumen} aria-label={t.resumen.titulo}>
+      <Dato nombre={t.resumen.nuevos}>{resumen.nuevos}</Dato>
+      <Dato nombre={t.resumen.duplicados}>{resumen.duplicados}</Dato>
+      <Dato nombre={t.resumen.excluidos}>{resumen.excluidos}</Dato>
+      <Dato nombre={t.resumen.transferencias}>{resumen.transferencias}</Dato>
+      <Dato nombre={t.resumen.sinCategoria}>{resumen.sin_categoria}</Dato>
       {resumen.totales.map(({ moneda, entradas, salidas }) => (
-        <Dato key={moneda} nombre={`Nuevos en ${moneda}`}>
+        <Dato key={moneda} nombre={t.resumen.nuevosEn(moneda)}>
           <div>
-            Entradas <Importe importe={entradas} moneda={moneda} />
+            {t.columnas.entradas} <Importe importe={entradas} moneda={moneda} />
           </div>
           <div>
-            Salidas <Importe importe={salidas} moneda={moneda} />
+            {t.columnas.salidas} <Importe importe={salidas} moneda={moneda} />
           </div>
         </Dato>
       ))}

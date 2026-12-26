@@ -1,10 +1,12 @@
 import { Link } from 'react-router'
+import { useTextos } from '../i18n/idioma'
 
 export function NoEncontrada() {
+  const t = useTextos()
   return (
     <>
-      <h1>Página no encontrada</h1>
-      <Link to="/subir">Ir a Subir</Link>
+      <h1>{t.noEncontrada.titulo}</h1>
+      <Link to="/subir">{t.noEncontrada.volver}</Link>
     </>
   )
 }

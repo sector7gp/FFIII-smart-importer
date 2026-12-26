@@ -1,14 +1,10 @@
 import type { Categoria, Cuenta, Movimiento } from '../api/esquema'
 import { formatearFecha } from '../formato/formato'
 import { Importe } from '../formato/Importe'
+import { textoError } from '../i18n/errores'
+import { useTextos } from '../i18n/idioma'
 import { Clasificacion } from './Clasificacion'
 import { esAjuste, useCorregir } from './plan'
-
-const ESTADOS: Record<Movimiento['estado'], string> = {
-  nuevo: 'Nuevo',
-  duplicado: 'Duplicado',
-  excluido: 'Excluido',
-}
 
 interface Props {
   subidaId: string
@@ -23,6 +19,7 @@ interface Props {
 }
 
 export function FilaMovimiento(props: Props) {
+  const t = useTextos()
   const { subidaId, movimiento, nombreCuenta } = props
   const corregir = useCorregir(subidaId, movimiento.id)
   const { descripcion, estado, cuota } = movimiento
@@ -30,15 +27,17 @@ export function FilaMovimiento(props: Props) {
   const editable =
     props.editable && estado !== 'duplicado' && !movimiento.cargado && !ajuste
 
+  const accion = estado === 'excluido' ? t.movimiento.incluir : t.movimiento.excluir
+
   return (
     <tr className={estado === 'nuevo' ? undefined : 'atenuada'}>
       <td>{formatearFecha(movimiento.fecha)}</td>
       <th scope="row">
         {descripcion}
-        {ajuste && <small>Automático: compensa los centavos de los consumos en dólares</small>}
-        {cuota !== null && <small>Cuota {cuota}</small>}
+        {ajuste && <small>{t.movimiento.ajuste}</small>}
+        {cuota !== null && <small>{t.movimiento.cuota(cuota)}</small>}
         {movimiento.flags.includes('posible_transferencia') && (
-          <small>Posible transferencia</small>
+          <small>{t.movimiento.posibleTransferencia}</small>
         )}
       </th>
       <td className="numero">
@@ -58,21 +57,21 @@ export function FilaMovimiento(props: Props) {
           />
         )}
       </td>
-      <td>{movimiento.cargado ? 'Cargado' : ESTADOS[estado]}</td>
+      <td>{movimiento.cargado ? t.movimiento.cargado : t.estadosMovimiento[estado]}</td>
       <td>
         {editable && (
           <button
             type="button"
-            aria-label={`${estado === 'excluido' ? 'Incluir' : 'Excluir'} ${descripcion}`}
+            aria-label={`${accion} ${descripcion}`}
             onClick={() => corregir.mutate({ excluido: estado !== 'excluido' })}
             disabled={corregir.isPending}
           >
-            {estado === 'excluido' ? 'Incluir' : 'Excluir'}
+            {accion}
           </button>
         )}
         {corregir.isError && (
           <small className="error" role="alert">
-            {corregir.error.message}
+            {textoError(t, corregir.error)}
           </small>
         )}
       </td>

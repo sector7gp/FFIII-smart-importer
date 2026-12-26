@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router'
 import type { Plan } from '../api/esquema'
 import { Carga } from '../carga/Carga'
 import { AvisoError } from '../componentes/AvisoError'
-import { formatearPeriodo } from '../formato/formato'
+import { Periodo } from '../formato/Periodo'
+import { textoError } from '../i18n/errores'
+import { useTextos } from '../i18n/idioma'
 import { FilaMovimiento } from '../plan/FilaMovimiento'
 import { cumpleFiltro, useCategorias, usePlan, type Filtro } from '../plan/plan'
 import { ResumenPlan } from '../plan/ResumenPlan'
@@ -11,15 +13,10 @@ import { ControlSaldo } from '../subidas/ControlSaldo'
 import { useCuentas, useNombreCuenta } from '../subidas/subidas'
 import estilos from './Revisar.module.css'
 
-const FILTROS: [Filtro, string][] = [
-  ['todos', 'Todos'],
-  ['nuevo', 'Nuevos'],
-  ['duplicado', 'Duplicados'],
-  ['excluido', 'Excluidos'],
-  ['sin_categoria', 'Sin categoría'],
-]
+const FILTROS: Filtro[] = ['todos', 'nuevo', 'duplicado', 'excluido', 'sin_categoria']
 
 export function Revisar() {
+  const t = useTextos()
   const { id = '' } = useParams()
   const plan = usePlan(id)
   const cargado = plan.data?.subida.estado === 'cargado'
@@ -27,18 +24,16 @@ export function Revisar() {
   return (
     <>
       {cargado ? (
-        <Link to="/historial">Volver al Historial</Link>
+        <Link to="/historial">{t.revisar.volverAlHistorial}</Link>
       ) : (
-        <Link to="/subir">Volver a Subir</Link>
+        <Link to="/subir">{t.revisar.volverASubir}</Link>
       )}
       <h1 className={estilos.titulo}>
-        {cargado ? 'Movimientos cargados' : 'Revisar movimientos'}
+        {cargado ? t.revisar.tituloCargado : t.revisar.titulo}
       </h1>
-      {plan.isPending && (
-        <p role="status">Buscando duplicados y categorías. Puede tardar unos segundos…</p>
-      )}
+      {plan.isPending && <p role="status">{t.revisar.buscando}</p>}
       {plan.isError && (
-        <AvisoError mensaje={plan.error.message} onReintentar={() => plan.refetch()} />
+        <AvisoError mensaje={textoError(t, plan.error)} onReintentar={() => plan.refetch()} />
       )}
       {plan.data && <Detalle plan={plan.data} />}
     </>
@@ -46,6 +41,7 @@ export function Revisar() {
 }
 
 function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
+  const t = useTextos()
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const categorias = useCategorias()
   const cuentas = useCuentas()
@@ -58,56 +54,56 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
       <p className={estilos.datos}>
         <strong>{subida.archivo}</strong>
         {subida.cuenta !== null && <span>{nombreCuenta(subida.cuenta)}</span>}
-        <span>{formatearPeriodo(subida.periodo)}</span>
+        <span><Periodo periodo={subida.periodo} /></span>
       </p>
       <div>
-        Control de saldo: <ControlSaldo subida={subida} />
+        {t.columnas.controlSaldo}: <ControlSaldo subida={subida} />
       </div>
       {subida.resumen && <ResumenPlan resumen={subida.resumen} />}
       <Carga subida={subida} movimientos={movimientos} nombreCuenta={nombreCuenta} />
       {categorias.isError && (
         <AvisoError
-          mensaje={`No se pudieron leer las categorías: ${categorias.error.message}`}
+          mensaje={t.revisar.errorCategorias(textoError(t, categorias.error))}
           onReintentar={() => categorias.refetch()}
         />
       )}
       {cuentas.isError && (
         <AvisoError
-          mensaje={`No se pudieron leer las cuentas: ${cuentas.error.message}`}
+          mensaje={t.revisar.errorCuentas(textoError(t, cuentas.error))}
           onReintentar={() => cuentas.refetch()}
         />
       )}
-      <div className={estilos.filtros} role="group" aria-label="Filtrar movimientos">
-        {FILTROS.map(([valor, nombre]) => (
+      <div className={estilos.filtros} role="group" aria-label={t.revisar.filtrar}>
+        {FILTROS.map((valor) => (
           <button
             key={valor}
             type="button"
             aria-pressed={filtro === valor}
             onClick={() => setFiltro(valor)}
           >
-            {valor === 'nuevo' && subida.estado === 'cargado' ? 'Cargados' : nombre}
+            {valor === 'nuevo' && subida.estado === 'cargado'
+              ? t.revisar.filtroCargados
+              : t.filtros[valor]}
           </button>
         ))}
       </div>
       {visibles.length === 0 ? (
         <p>
-          {movimientos.length === 0
-            ? 'El archivo no tiene movimientos.'
-            : 'No hay movimientos con este filtro.'}
+          {movimientos.length === 0 ? t.revisar.sinMovimientos : t.revisar.sinResultados}
         </p>
       ) : (
         <div className="tabla">
           <table>
             <thead>
               <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Descripción</th>
+                <th scope="col">{t.columnas.fecha}</th>
+                <th scope="col">{t.columnas.descripcion}</th>
                 <th scope="col" className="numero">
-                  Importe
+                  {t.columnas.importe}
                 </th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Acciones</th>
+                <th scope="col">{t.columnas.categoria}</th>
+                <th scope="col">{t.columnas.estado}</th>
+                <th scope="col">{t.columnas.acciones}</th>
               </tr>
             </thead>
             <tbody>

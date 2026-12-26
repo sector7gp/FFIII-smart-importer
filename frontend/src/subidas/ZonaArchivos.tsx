@@ -1,8 +1,11 @@
 import { useState, type ChangeEvent, type DragEvent } from 'react'
+import { textoError } from '../i18n/errores'
+import { useTextos } from '../i18n/idioma'
 import { useSubirArchivos } from './subidas'
 import estilos from './ZonaArchivos.module.css'
 
 export function ZonaArchivos() {
+  const t = useTextos()
   const subir = useSubirArchivos()
   const [arrastrando, setArrastrando] = useState(false)
 
@@ -41,13 +44,13 @@ export function ZonaArchivos() {
           onChange={elegir}
           disabled={subir.isPending}
         />
-        <span>Arrastrá los extractos acá o hacé clic para elegirlos</span>
-        <small>PDF, XLSX o CSV. Hasta 20 archivos de 20 MB cada uno.</small>
+        <span>{t.subir.zona}</span>
+        <small>{t.subir.limites}</small>
       </label>
-      {subir.isPending && <p role="status">Subiendo y leyendo los archivos…</p>}
+      {subir.isPending && <p role="status">{t.subir.subiendo}</p>}
       {subir.isError && (
         <p className="error" role="alert">
-          {subir.error.message}
+          {textoError(t, subir.error)}
         </p>
       )}
     </>

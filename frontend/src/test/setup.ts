@@ -2,6 +2,7 @@ import { File as NodeFile } from 'node:buffer'
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
+import { cambiarIdioma } from '../i18n/idioma'
 import { server } from '../mocks/server'
 import { reiniciarPlanesMock } from '../mocks/plan'
 import { cerrarSesionMock } from '../mocks/sesion'
@@ -26,5 +27,6 @@ afterEach(() => {
   cerrarSesionMock()
   reiniciarSubidasMock()
   reiniciarPlanesMock()
+  cambiarIdioma('es')
 })
 afterAll(() => server.close())

@@ -1,12 +1,6 @@
 import type { CambioMovimiento, Categoria, Cuenta, Movimiento } from '../api/esquema'
+import { useTextos } from '../i18n/idioma'
 import type { useCorregir } from './plan'
-
-const ORIGENES: Record<NonNullable<Movimiento['categoria_origen']>, string> = {
-  regla: 'Regla',
-  cache: 'Caché',
-  haiku: 'Haiku',
-  manual: 'Manual',
-}
 
 // Valores del desplegable: '' saca lo que haya; el prefijo distingue categorías de cuentas.
 const CATEGORIA = 'categoria:'
@@ -36,18 +30,21 @@ interface Props {
 
 /** Categoría de un movimiento o, si es una transferencia, la otra cuenta. */
 export function Clasificacion(props: Props) {
+  const t = useTextos()
   const { movimiento, editable, corregir } = props
   const { descripcion, categoria, categoria_origen: origen, contraparte } = movimiento
   const esTransferencia = movimiento.tipo === 'transferencia'
 
   if (!editable) {
     if (esTransferencia) {
-      return `Transferencia${contraparte === null ? '' : `: ${props.nombreCuenta(contraparte)}`}`
+      return contraparte === null
+        ? t.movimiento.transferencia
+        : `${t.movimiento.transferencia}: ${props.nombreCuenta(contraparte)}`
     }
     return (
       <>
-        {categoria ?? 'Sin categoría'}
-        {origen !== null && <small>{ORIGENES[origen]}</small>}
+        {categoria ?? t.movimiento.sinCategoria}
+        {origen !== null && <small>{t.origenes[origen]}</small>}
       </>
     )
   }
@@ -71,7 +68,7 @@ export function Clasificacion(props: Props) {
   return (
     <>
       <select
-        aria-label={`Categoría de ${descripcion}`}
+        aria-label={t.movimiento.categoriaDe(descripcion)}
         value={enviado ?? valorDe(movimiento)}
         onChange={(evento) => elegir(evento.target.value)}
         disabled={corregir.isPending || (!esTransferencia && props.categorias === undefined)}
@@ -80,14 +77,14 @@ export function Clasificacion(props: Props) {
           <>
             {contraparte === null && (
               <option value={SIN_CUENTA} disabled>
-                Elegir cuenta…
+                {t.comun.elegirCuenta}
               </option>
             )}
-            <option value="">No es transferencia</option>
+            <option value="">{t.movimiento.noEsTransferencia}</option>
           </>
         ) : (
           <>
-            <option value="">Sin categoría</option>
+            <option value="">{t.movimiento.sinCategoria}</option>
             {categorias.map((nombre) => (
               <option key={nombre} value={CATEGORIA + nombre}>
                 {nombre}
@@ -95,7 +92,7 @@ export function Clasificacion(props: Props) {
             ))}
           </>
         )}
-        <optgroup label="Transferencia con">
+        <optgroup label={t.movimiento.transferenciaCon}>
           {cuentas.map((clave) => (
             <option key={clave} value={CUENTA + clave}>
               {props.nombreCuenta(clave)}
@@ -103,17 +100,17 @@ export function Clasificacion(props: Props) {
           ))}
         </optgroup>
       </select>
-      {esTransferencia && <small>Transferencia</small>}
-      {origen !== null && <small>{ORIGENES[origen]}</small>}
+      {esTransferencia && <small>{t.movimiento.transferencia}</small>}
+      {origen !== null && <small>{t.origenes[origen]}</small>}
       {origen === 'haiku' && (
         <button
           type="button"
-          aria-label={`Confirmar categoría de ${descripcion}`}
+          aria-label={t.movimiento.confirmarCategoriaDe(descripcion)}
           // Mandar la misma categoría la deja confirmada para ese comercio.
           onClick={() => corregir.mutate({ categoria })}
           disabled={corregir.isPending}
         >
-          Confirmar
+          {t.movimiento.confirmar}
         </button>
       )}
     </>
