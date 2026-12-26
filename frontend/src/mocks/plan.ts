@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { CambioMovimiento, Categoria, Movimiento, Resumen } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
-import { estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
+import { CUENTAS, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
 
 const CATEGORIAS: Categoria[] = [
   { id: '4', nombre: 'Banco' },
@@ -152,9 +152,30 @@ export const handlersPlan = [
       return estadoInvalido(subida)
     }
 
-    const { categoria, excluido } = (await request.json()) as CambioMovimiento
+    const { categoria, excluido, contraparte } = (await request.json()) as CambioMovimiento
     const movimiento = { ...anterior }
+    if (contraparte !== undefined) {
+      if (
+        contraparte !== null &&
+        (contraparte === subida.cuenta || !CUENTAS.some(({ clave }) => clave === contraparte))
+      ) {
+        return errorApi(422, 'validacion', 'La cuenta no es válida.', {
+          campos: { contraparte: 'No es otra cuenta del usuario.' },
+        })
+      }
+      const tipoSinTransferencia = movimiento.importe.startsWith('-') ? 'gasto' : 'ingreso'
+      movimiento.tipo = contraparte === null ? tipoSinTransferencia : 'transferencia'
+      movimiento.contraparte = contraparte
+      movimiento.categoria = null
+      movimiento.categoria_origen = null
+      movimiento.flags = contraparte === null ? ['sin_categoria'] : []
+    }
     if (categoria !== undefined) {
+      if (movimiento.tipo === 'transferencia') {
+        return errorApi(422, 'validacion', 'Una transferencia no lleva categoría.', {
+          campos: { categoria: 'Una transferencia no lleva categoría.' },
+        })
+      }
       if (categoria !== null && !CATEGORIAS.some(({ nombre }) => nombre === categoria)) {
         return errorApi(422, 'validacion', 'La categoría no existe en Firefly.', {
           campos: { categoria: `No existe la categoría «${categoria}».` },

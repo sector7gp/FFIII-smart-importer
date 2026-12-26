@@ -16,13 +16,17 @@ export function useSubidas() {
   return useQuery(subidasQuery)
 }
 
-/** Devuelve el nombre de una cuenta. Sin nombres (Firefly no responde), usa la clave. */
-export function useNombreCuenta(): (clave: string) => string {
-  const cuentas = useQuery({
+export function useCuentas() {
+  return useQuery({
     queryKey: ['cuentas'],
     queryFn: async () => (await resolver(api.GET('/api/cuentas'))).cuentas,
     staleTime: Infinity,
   })
+}
+
+/** Devuelve el nombre de una cuenta. Sin nombres (Firefly no responde), usa la clave. */
+export function useNombreCuenta(): (clave: string) => string {
+  const cuentas = useCuentas()
   return (clave) => cuentas.data?.find((cuenta) => cuenta.clave === clave)?.nombre ?? clave
 }
 

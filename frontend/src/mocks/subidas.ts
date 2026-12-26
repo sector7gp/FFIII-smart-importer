@@ -3,7 +3,7 @@ import type { Cuenta, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
 
-const CUENTAS: Cuenta[] = [
+export const CUENTAS: Cuenta[] = [
   { clave: 'galicia_ca', nombre: 'Caja de ahorro Galicia', moneda: 'ARS', formatos: ['galicia_xlsx'] },
   {
     clave: 'visa_galicia',

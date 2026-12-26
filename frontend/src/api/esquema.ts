@@ -90,6 +90,7 @@ export interface Plan {
 export interface CambioMovimiento {
   categoria?: string | null
   excluido?: boolean
+  contraparte?: string | null
 }
 
 export interface CuerpoError {

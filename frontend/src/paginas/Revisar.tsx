@@ -6,7 +6,7 @@ import { FilaMovimiento } from '../plan/FilaMovimiento'
 import { cumpleFiltro, useCategorias, usePlan, type Filtro } from '../plan/plan'
 import { ResumenPlan } from '../plan/ResumenPlan'
 import { ControlSaldo } from '../subidas/ControlSaldo'
-import { useNombreCuenta } from '../subidas/subidas'
+import { useCuentas, useNombreCuenta } from '../subidas/subidas'
 import estilos from './Revisar.module.css'
 
 const FILTROS: [Filtro, string][] = [
@@ -44,7 +44,9 @@ export function Revisar() {
 function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const categorias = useCategorias()
+  const cuentas = useCuentas()
   const nombreCuenta = useNombreCuenta()
+  const contrapartes = cuentas.data?.filter(({ clave }) => clave !== subida.cuenta) ?? []
   const visibles = movimientos.filter((movimiento) => cumpleFiltro(movimiento, filtro))
 
   return (
@@ -62,6 +64,14 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
         <p className="error" role="alert">
           No se pudieron leer las categorías: {categorias.error.message}{' '}
           <button type="button" onClick={() => categorias.refetch()}>
+            Reintentar
+          </button>
+        </p>
+      )}
+      {cuentas.isError && (
+        <p className="error" role="alert">
+          No se pudieron leer las cuentas: {cuentas.error.message}{' '}
+          <button type="button" onClick={() => cuentas.refetch()}>
             Reintentar
           </button>
         </p>
@@ -107,6 +117,7 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
                   movimiento={movimiento}
                   editable={subida.estado === 'listo_para_revisar'}
                   categorias={categorias.data}
+                  contrapartes={contrapartes}
                   nombreCuenta={nombreCuenta}
                 />
               ))}

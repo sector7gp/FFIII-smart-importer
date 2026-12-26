@@ -1,19 +1,13 @@
-import type { Categoria, Movimiento } from '../api/esquema'
+import type { Categoria, Cuenta, Movimiento } from '../api/esquema'
 import { formatearFecha } from '../formato/formato'
 import { Importe } from '../formato/Importe'
+import { Clasificacion } from './Clasificacion'
 import { useCorregir } from './plan'
 
 const ESTADOS: Record<Movimiento['estado'], string> = {
   nuevo: 'Nuevo',
   duplicado: 'Duplicado',
   excluido: 'Excluido',
-}
-
-const ORIGENES: Record<NonNullable<Movimiento['categoria_origen']>, string> = {
-  regla: 'Regla',
-  cache: 'Caché',
-  haiku: 'Haiku',
-  manual: 'Manual',
 }
 
 interface Props {
@@ -23,13 +17,15 @@ interface Props {
   editable: boolean
   /** `undefined` mientras no se pudieron leer. */
   categorias: Categoria[] | undefined
+  /** Cuentas con las que puede haber una transferencia. */
+  contrapartes: Cuenta[]
   nombreCuenta: (clave: string) => string
 }
 
 export function FilaMovimiento(props: Props) {
   const { subidaId, movimiento, nombreCuenta } = props
   const corregir = useCorregir(subidaId, movimiento.id)
-  const { descripcion, estado, cuota, contraparte } = movimiento
+  const { descripcion, estado, cuota } = movimiento
   const editable = props.editable && estado !== 'duplicado' && !movimiento.cargado
 
   return (
@@ -46,16 +42,14 @@ export function FilaMovimiento(props: Props) {
         <Importe importe={movimiento.importe} moneda={movimiento.moneda} />
       </td>
       <td>
-        {movimiento.tipo === 'transferencia' ? (
-          `Transferencia${contraparte === null ? '' : `: ${nombreCuenta(contraparte)}`}`
-        ) : (
-          <CategoriaMovimiento
-            movimiento={movimiento}
-            editable={editable && estado === 'nuevo'}
-            categorias={props.categorias}
-            corregir={corregir}
-          />
-        )}
+        <Clasificacion
+          movimiento={movimiento}
+          editable={editable && estado === 'nuevo'}
+          categorias={props.categorias}
+          contrapartes={props.contrapartes}
+          nombreCuenta={nombreCuenta}
+          corregir={corregir}
+        />
       </td>
       <td>{movimiento.cargado ? 'Cargado' : ESTADOS[estado]}</td>
       <td>
@@ -76,48 +70,5 @@ export function FilaMovimiento(props: Props) {
         )}
       </td>
     </tr>
-  )
-}
-
-function CategoriaMovimiento({
-  movimiento: { descripcion, categoria, categoria_origen: origen },
-  editable,
-  categorias,
-  corregir,
-}: Pick<Props, 'editable' | 'categorias' | 'movimiento'> & {
-  corregir: ReturnType<typeof useCorregir>
-}) {
-  const textoOrigen = origen !== null && <small>{ORIGENES[origen]}</small>
-
-  if (!editable) {
-    return (
-      <>
-        {categoria ?? 'Sin categoría'}
-        {textoOrigen}
-      </>
-    )
-  }
-
-  // Mientras se guarda se ve lo elegido; si falla, vuelve lo que había.
-  const enviada = corregir.isPending ? corregir.variables.categoria : undefined
-  const elegida = enviada === undefined ? categoria : enviada
-  const nombres = categorias?.map(({ nombre }) => nombre) ?? []
-  if (elegida !== null && !nombres.includes(elegida)) nombres.unshift(elegida)
-
-  return (
-    <>
-      <select
-        aria-label={`Categoría de ${descripcion}`}
-        value={elegida ?? ''}
-        onChange={(evento) => corregir.mutate({ categoria: evento.target.value || null })}
-        disabled={corregir.isPending || categorias === undefined}
-      >
-        <option value="">Sin categoría</option>
-        {nombres.map((nombre) => (
-          <option key={nombre}>{nombre}</option>
-        ))}
-      </select>
-      {textoOrigen}
-    </>
   )
 }
