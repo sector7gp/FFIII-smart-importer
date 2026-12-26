@@ -83,3 +83,13 @@ def test_el_ejemplo_del_repo_es_valido(raiz):
     ejemplo = Path(__file__).resolve().parents[2] / "config/cuentas.example.yaml"
     shutil.copy(ejemplo, raiz / "config/cuentas.yaml")
     assert set(cargar_config(raiz).usuarios) == {"usuario1", "usuario2"}
+
+
+@pytest.mark.parametrize("pagos", ["{ ARS: otra }", "{ USD: caja }", "{ ARS: fima }"])
+def test_pagos_desde_invalido(raiz, pagos):
+    ruta = raiz / "config/cuentas.yaml"
+    ruta.write_text(
+        ruta.read_text().replace("formato: null }", f"formato: null, pagos_desde: {pagos} }}")
+    )
+    with pytest.raises(ErrorConfig, match="pagos_desde de fima"):
+        cargar_config(raiz)

@@ -1,7 +1,9 @@
 """Cliente de la API de Firefly III (PLAN.md §10). Uno por usuario, con su token."""
 
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Self
 
 import httpx
@@ -16,6 +18,10 @@ class ErrorFF3(Exception):
     """Firefly no respondió lo esperado. El mensaje nunca incluye el token."""
 
 
+class RechazoFF3(ErrorFF3):
+    """Firefly rechazó un alta por sus datos: las demás pueden seguir."""
+
+
 class CuentaFF3(BaseModel):
     id: str
     nombre: str
@@ -27,6 +33,15 @@ class CuentaFF3(BaseModel):
 class CategoriaFF3(BaseModel):
     id: str
     nombre: str
+
+
+class TransaccionFF3(BaseModel):
+    """Una transacción vista desde una cuenta."""
+
+    fecha: date
+    # Importe con signo (negativo = sale de la cuenta), también en la moneda extranjera si tiene.
+    importes: dict[str, Decimal]
+    external_id: str | None
 
 
 class ClienteFF3:
@@ -74,6 +89,42 @@ class ClienteFF3:
             self._modelo(CategoriaFF3, id=id_, nombre=attrs.get("name"))
             for id_, attrs in self._listar("categories")
         ]
+
+    def transacciones(self, cuenta_id: str, desde: date, hasta: date) -> list[TransaccionFF3]:
+        filas = self._listar(
+            f"accounts/{cuenta_id}/transactions", start=desde.isoformat(), end=hasta.isoformat()
+        )
+        try:
+            return [_transaccion(t, cuenta_id) for t in _partes(filas)]
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            raise ErrorFF3("Firefly devolvió datos con un formato inesperado.") from None
+
+    def external_ids(self, etiqueta: str) -> set[str]:
+        """`external_id` de todo lo que tiene la etiqueta, sin importar la fecha ni la cuenta."""
+        filas = self._listar("search/transactions", query=f'tag_is:"{etiqueta}"')
+        return {
+            t["external_id"]
+            for t in _partes(filas)
+            if t.get("external_id") and etiqueta in (t.get("tags") or [])
+        }
+
+    def crear(self, transaccion: dict[str, Any]) -> None:
+        """Alta de una transacción. Sin reintentos: repetirla a ciegas podría duplicarla."""
+        cuerpo = {
+            "error_if_duplicate_hash": True,
+            "apply_rules": True,
+            "transactions": [transaccion],
+        }
+        try:
+            resp = self._http.post("transactions", json=cuerpo)
+        except httpx.TransportError as e:
+            raise ErrorFF3(
+                f"Se cortó la conexión con Firefly ({type(e).__name__}): no se sabe si el último"
+                " movimiento se cargó. Volvé a correr el plan para comprobarlo."
+            ) from None
+        if resp.status_code == 422:
+            raise RechazoFF3(f"Firefly rechazó el movimiento: {_mensaje(resp)}")
+        self._leer(resp)
 
     @staticmethod
     def _modelo[M: BaseModel](modelo: type[M], **campos: Any) -> M:
@@ -129,3 +180,33 @@ class ClienteFF3:
             return resp.json()
         except ValueError:
             raise ErrorFF3("La respuesta no es JSON: revisá FF3_URL.") from None
+
+
+def _partes(filas: Iterable[tuple[Any, dict[str, Any]]]) -> Iterator[dict[str, Any]]:
+    """Firefly agrupa las transacciones divididas: las recorre de a una."""
+    for _, atributos in filas:
+        yield from atributos.get("transactions", [])
+
+
+def _transaccion(t: dict[str, Any], cuenta_id: str) -> TransaccionFF3:
+    signo = -1 if str(t["source_id"]) == cuenta_id else 1
+    importes = {t["currency_code"]: signo * _centavos(t["amount"])}
+    if t.get("foreign_amount") and t.get("foreign_currency_code"):
+        importes[t["foreign_currency_code"]] = signo * _centavos(t["foreign_amount"])
+    return TransaccionFF3(
+        fecha=date.fromisoformat(t["date"][:10]),
+        importes=importes,
+        external_id=t.get("external_id") or None,
+    )
+
+
+def _centavos(importe: str) -> Decimal:
+    # Firefly puede devolver ruido de punto flotante: 518165.830000000016.
+    return Decimal(importe).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def _mensaje(resp: httpx.Response) -> str:
+    try:
+        return str(resp.json()["message"])[:200]
+    except (KeyError, TypeError, ValueError):
+        return "sin detalle"
