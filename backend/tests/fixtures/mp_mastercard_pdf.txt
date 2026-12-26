@@ -1,0 +1,29 @@
+¡Hola, Titular!
+Este es tu resumen de enero                                                                      Tarjeta de crédito
+
+   Total a pagar                                                              Fecha de cierre
+   $ 46.500 50                                                                27 de enero
+
+Consolidado
+
+       Saldo del periodo anterior                                                             $ 0,00
+       Total a pagar                                                                     $ 46.500,50      US$ 5,00
+DETALLE DE MOVIMIENTOS
+
+ 27/dic     Total a pagar del periodo anterior                                           $ 50.000,00
+ 2/ene      Pago del resumen                                                            -$ 50.000,00
+ Subtotal                                                                                     $ 0,00      US$ 0,00
+
+    Consumos
+Con tarjeta virtual
+ Fecha      Descripción                                        Cuota         Operación          Pesos     Dólares
+ 5/nov      HERRAMIENTAS EJEMPLO                               3 de 6          500001    $ 35.000,00
+
+ 28/dic     LIBRERIA EJEMPLO                                                   500002    $ 11.500,50
+
+ 10/ene     SERVICIO WEB EJEMPLO                                               500003                     US$ 5,00
+
+ Total a pagar                                                                           $ 46.500,50      US$ 5,00
+Ciclo de facturación
+      Cierre anterior                    27 de diciembre                 Vencimiento anterior                    2 de enero
+      Cierre actual                      27 de enero                     Vencimiento actual                      2 de febrero

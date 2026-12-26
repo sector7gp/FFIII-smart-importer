@@ -27,13 +27,18 @@ class ErrorSaldo(Exception):
         super().__init__(f"El control de saldo no cierra: hay una diferencia de {detalle}.")
 
 
-def normalizar(lote: LotePorFuente, usuario: str, cuenta: str) -> list[Movimiento]:
-    """Aplica las reglas a un lote. Lanza ErrorSaldo si no cierra."""
+def normalizar(
+    lote: LotePorFuente, usuario: str, cuenta: str, tarjeta: str | None = None
+) -> list[Movimiento]:
+    """Aplica las reglas a un lote. Lanza ErrorSaldo si no cierra.
+
+    `tarjeta`: últimos 4 para los consumos de resúmenes que no los traen (Mercado Pago).
+    """
     controles = controlar_saldo(lote)
     if not all(c.cierra for c in controles):
         raise ErrorSaldo(controles)
 
-    crudos = [_limpiar(m, lote.es_tarjeta) for m in lote.movimientos]
+    crudos = [_limpiar(m, lote.es_tarjeta, tarjeta) for m in lote.movimientos]
     return [
         Movimiento(
             usuario=usuario,
@@ -98,9 +103,11 @@ def _con_dia(anio: int, mes: int, dia: int) -> date:
     return date(anio, mes, min(dia, monthrange(anio, mes)[1]))
 
 
-def _limpiar(m: MovimientoCrudo, es_tarjeta: bool) -> MovimientoCrudo:
+def _limpiar(
+    m: MovimientoCrudo, es_tarjeta: bool, tarjeta_por_defecto: str | None
+) -> MovimientoCrudo:
     descripcion = " ".join(_IMPORTE_USD.sub("", m.descripcion).split())
-    tarjeta = m.tarjeta
+    tarjeta = m.tarjeta or tarjeta_por_defecto
     if es_tarjeta and (m.comprobante is None or _NO_ES_CONSUMO.search(descripcion)):
         tarjeta = SIN_TARJETA
     return m.model_copy(
