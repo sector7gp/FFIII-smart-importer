@@ -2,11 +2,13 @@
 
 import os
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import yaml
 from dotenv import dotenv_values
 from pydantic import BaseModel, BeforeValidator, ConfigDict, SecretStr, ValidationError
+
+from ff3imp.modelo import Moneda
 
 
 class ErrorConfig(Exception):
@@ -31,7 +33,7 @@ class _Modelo(BaseModel):
 
 class Cuenta(_Modelo):
     ff3_id: Annotated[str | None, BeforeValidator(_id_a_texto)] = None
-    moneda: Literal["ARS", "USD"]
+    moneda: Moneda
     # Lectores que acepta la cuenta; vacía = solo contraparte de transferencias.
     formato: Annotated[list[str], BeforeValidator(_a_lista)]
     # Solo texto: sin comillas, YAML lee 0123 como un número y pierde los ceros.
