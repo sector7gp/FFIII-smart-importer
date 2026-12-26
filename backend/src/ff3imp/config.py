@@ -103,6 +103,8 @@ class Config(_Modelo):
     tokens: dict[str, SecretStr]
     datos: Path  # carpeta de datos locales, ignorada por git
     reglas: dict[str, list[Regla]] = {}
+    # Build del front que sirve la API. Lo define la imagen de Docker; en desarrollo lo sirve Vite.
+    front: Path | None = None
     # Solo los usa la API: la CLI funciona sin ellos.
     secreto_sesion: SecretStr | None = None
     passwords: dict[str, SecretStr] = {}  # hash bcrypt por usuario; sin hash no hay login
@@ -161,6 +163,7 @@ def cargar_config(raiz: Path | None = None) -> Config:
         tokens=tokens,
         datos=raiz / "data",
         reglas=reglas,
+        front=Path(front) if (front := entorno.get("FF3IMP_FRONT")) else None,
         secreto_sesion=secreto("WEB_SESSION_SECRET"),
         passwords=passwords,
     )
