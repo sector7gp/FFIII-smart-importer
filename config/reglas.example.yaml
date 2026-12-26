@@ -1,0 +1,15 @@
+# Copiar a config/reglas.yaml y completar. reglas.yaml no se versiona.
+#
+# match:     regex sobre la descripción. Gana la primera regla que coincide.
+#            Entre comillas simples, para no tener que duplicar las barras.
+# categoria: tiene que existir en Firefly III; el importador nunca crea categorías.
+usuario1:
+  - match: 'MERPAGO\*AU(SOL|SA|OESTE|BASA)'
+    categoria: Movilidad
+  - match: '^OSDE'
+    categoria: Salud
+  - match: 'EDENOR|METROGAS|PERSONAL |IPLAN|ABL '
+    categoria: Servicios
+  - match: 'IIBB PERCEP|IVA RG|DB\.RG 5617|INTERESES FINANCIACION|DB IVA'
+    categoria: Banco
+usuario2: []

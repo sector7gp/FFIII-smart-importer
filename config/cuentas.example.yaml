@@ -1,0 +1,42 @@
+# Copiar a config/cuentas.yaml y completar. cuentas.yaml no se versiona.
+#
+# ff3_id:          ID de la cuenta en Firefly III.
+# formato:         lector o lista de lectores que acepta la cuenta; null = solo contraparte.
+# tarjetas:        últimos 4 dígitos, entre comillas (si no, YAML pierde los ceros).
+# identificadores: datos del archivo que indican de quién es (nro. de cuenta, CUIT, CBU/alias),
+#                  también entre comillas.
+usuarios:
+  usuario1:
+    token_env: FF3_TOKEN_USUARIO1
+    cuentas:
+      galicia_ca:
+        { ff3_id: null, moneda: ARS, formato: galicia_xlsx, identificadores: [] }
+      galicia_ca_usd:
+        { ff3_id: null, moneda: USD, formato: galicia_xlsx, identificadores: [] }
+      visa_galicia:
+        ff3_id: null
+        moneda: ARS
+        formato: [visa_galicia_v1, visa_galicia_v2]
+        tarjetas: ["<ult4>"]
+        identificadores: ["<nro-cuenta>"]
+      visa_nacion:
+        ff3_id: null
+        moneda: ARS
+        formato: visa_nacion
+        tarjetas: ["<ult4>", "<ult4-adicional>"]
+        identificadores: ["<nro-cuenta>"]
+      mp_mastercard:
+        ff3_id: null
+        moneda: ARS
+        formato: mp_mastercard_pdf
+        tarjetas: ["<ult4>"]
+        identificadores: ["<cuit>"]
+      mp_cuenta:
+        { ff3_id: null, moneda: ARS, formato: mp_csv, identificadores: [] }
+      payoneer:
+        { ff3_id: null, moneda: USD, formato: payoneer_csv, identificadores: [] }
+      fima: # solo como contraparte de transferencias
+        { ff3_id: null, moneda: ARS, formato: null }
+  usuario2:
+    token_env: FF3_TOKEN_USUARIO2
+    cuentas: {}
