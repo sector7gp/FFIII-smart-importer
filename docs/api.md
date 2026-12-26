@@ -1,4 +1,4 @@
-# Contrato de la API — v0.1
+# Contrato de la API — v0.2
 
 Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
 
@@ -132,11 +132,11 @@ Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar
 
 | Campo | Descripción |
 |---|---|
-| `total` | Movimientos del archivo = `nuevos + duplicados + excluidos` |
+| `total` | Movimientos del plan = `nuevos + duplicados + excluidos`. Incluye el [ajuste](#consumos-en-dólares) |
 | `nuevos`, `duplicados`, `excluidos` | Cantidad por `estado` |
 | `transferencias` | De los nuevos, cuántos son transferencias |
-| `sin_categoria` | De los nuevos, cuántos no tienen categoría (las transferencias no cuentan) |
-| `totales` | Por moneda, solo de los nuevos: `{moneda, entradas, salidas}`. `salidas` es negativo |
+| `sin_categoria` | De los nuevos, cuántos no tienen categoría (las transferencias y el ajuste no cuentan) |
+| `totales` | Por moneda, solo de los nuevos y sin el ajuste: `{moneda, entradas, salidas}`. `salidas` es negativo |
 
 ### Movimiento
 
@@ -145,15 +145,26 @@ Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar
 | `id` | texto | Único dentro de la subida |
 | `fecha` | fecha | Ya ajustada por la regla de cuotas |
 | `descripcion` | texto | |
-| `importe`, `moneda` | texto | |
+| `importe`, `moneda` | texto | Como figuran en el extracto: un consumo en dólares va en `USD` aunque la cuenta sea en pesos |
 | `cuota` | texto \| `null` | `"05/12"` |
 | `tipo` | texto | `gasto`, `ingreso` o `transferencia` |
 | `contraparte` | texto \| `null` | `clave` de la otra cuenta; solo en transferencias |
 | `categoria` | texto \| `null` | `nombre` de [`/api/categorias`](#get-apicategorias) |
 | `categoria_origen` | texto \| `null` | `regla`, `cache`, `haiku` o `manual`; `null` si no tiene categoría |
 | `estado` | texto | `nuevo`, `duplicado` (ya estaba en Firefly) o `excluido` (lo sacó el usuario) |
-| `flags` | lista de texto | `sin_categoria`, `posible_transferencia` |
+| `flags` | lista de texto | `sin_categoria`, `posible_transferencia`, `ajuste_dolares` |
 | `cargado` | booleano | Si esta subida ya lo cargó en Firefly |
+
+### Consumos en dólares
+
+En una tarjeta en pesos, Firefly guarda cada consumo o pago en dólares como $ 0,01, con los dólares como moneda extranjera. La API no expone ese centavo: muestra el importe real en `USD`.
+
+Para que los centavos no muevan el saldo, el plan agrega un movimiento que los compensa, reconocible por el flag `ajuste_dolares`:
+
+- Es uno por subida, el último de la lista, y solo existe si hay centavos que compensar.
+- No está en el extracto. Va en `ARS`, con fecha del cierre, y es `ingreso` o `gasto` según el signo.
+- No lleva categoría ni el flag `sin_categoria`.
+- No se puede modificar. El back lo recalcula cuando se excluye o se vuelve a incluir un movimiento en `USD`: después de ese cambio hay que volver a pedir el plan.
 
 ### Resultado
 
@@ -281,6 +292,14 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
           "saldo_anterior": "350000.00",
           "movimientos": "165877.01",
           "saldo_actual": "515877.01",
+          "diferencia": "0.00",
+          "cierra": true
+        },
+        {
+          "moneda": "USD",
+          "saldo_anterior": "0.00",
+          "movimientos": "6.77",
+          "saldo_actual": "6.77",
           "diferencia": "0.00",
           "cierra": true
         }
@@ -434,21 +453,32 @@ Historial del usuario, de la más nueva a la más vieja, sin paginar. Incluye la
       "saldo_actual": "515877.01",
       "diferencia": "0.00",
       "cierra": true
+    },
+    {
+      "moneda": "USD",
+      "saldo_anterior": "0.00",
+      "movimientos": "6.77",
+      "saldo_actual": "6.77",
+      "diferencia": "0.00",
+      "cierra": true
     }
   ],
   "resumen": {
-    "total": 6,
-    "nuevos": 4,
+    "total": 8,
+    "nuevos": 6,
     "duplicados": 1,
     "excluidos": 1,
     "transferencias": 1,
     "sin_categoria": 1,
-    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+    "totales": [
+      { "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" },
+      { "moneda": "USD", "entradas": "0.00", "salidas": "-6.77" }
+    ]
   },
   "subida_anterior": null,
   "resultado": {
     "finalizado": "2026-12-20T10:32:40-03:00",
-    "cargados": 3,
+    "cargados": 5,
     "salteados": 2,
     "errores": [
       { "movimiento_id": "m_4", "mensaje": "Firefly no respondió. Volvé a intentar la carga." }
@@ -513,7 +543,7 @@ Errores: `404 no_encontrado`, `409 estado_invalido`, `409 cuenta_no_coincide` (l
 
 ### `GET /api/subidas/{id}/plan`
 
-La primera vez busca duplicados en Firefly y categoriza, así que puede tardar varios segundos. Después devuelve lo guardado, con las correcciones hechas. Los movimientos van en el orden del extracto.
+La primera vez busca duplicados en Firefly y categoriza, así que puede tardar varios segundos. Después devuelve lo guardado, con las correcciones hechas. Los movimientos van en el orden del extracto, con el [ajuste](#consumos-en-dólares) al final.
 
 `200`:
 
@@ -537,16 +567,27 @@ La primera vez busca duplicados en Firefly y categoriza, así que puede tardar v
         "saldo_actual": "515877.01",
         "diferencia": "0.00",
         "cierra": true
+      },
+      {
+        "moneda": "USD",
+        "saldo_anterior": "0.00",
+        "movimientos": "6.77",
+        "saldo_actual": "6.77",
+        "diferencia": "0.00",
+        "cierra": true
       }
     ],
     "resumen": {
-      "total": 6,
-      "nuevos": 4,
+      "total": 8,
+      "nuevos": 6,
       "duplicados": 1,
       "excluidos": 1,
       "transferencias": 1,
       "sin_categoria": 1,
-      "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+      "totales": [
+        { "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" },
+        { "moneda": "USD", "entradas": "0.00", "salidas": "-6.77" }
+      ]
     },
     "subida_anterior": null,
     "resultado": null
@@ -641,6 +682,36 @@ La primera vez busca duplicados en Firefly y categoriza, así que puede tardar v
       "estado": "excluido",
       "flags": [],
       "cargado": false
+    },
+    {
+      "id": "m_7",
+      "fecha": "2026-12-12",
+      "descripcion": "SERVICIO WEB EJEMPLO",
+      "importe": "-6.77",
+      "moneda": "USD",
+      "cuota": null,
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": "Servicios",
+      "categoria_origen": "regla",
+      "estado": "nuevo",
+      "flags": [],
+      "cargado": false
+    },
+    {
+      "id": "m_8",
+      "fecha": "2026-12-17",
+      "descripcion": "Ajuste consumos en dólar",
+      "importe": "0.01",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "ingreso",
+      "contraparte": null,
+      "categoria": null,
+      "categoria_origen": null,
+      "estado": "nuevo",
+      "flags": ["ajuste_dolares"],
+      "cargado": false
     }
   ]
 }
@@ -686,18 +757,21 @@ Ejemplo, corregir la categoría de `m_4`:
     "cargado": false
   },
   "resumen": {
-    "total": 6,
-    "nuevos": 4,
+    "total": 8,
+    "nuevos": 6,
     "duplicados": 1,
     "excluidos": 1,
     "transferencias": 1,
     "sin_categoria": 0,
-    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+    "totales": [
+      { "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" },
+      { "moneda": "USD", "entradas": "0.00", "salidas": "-6.77" }
+    ]
   }
 }
 ```
 
-Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `listo_para_revisar` o el movimiento es `duplicado` o ya está cargado, `422 validacion` si la categoría o la cuenta no existen, si la contraparte es la misma cuenta, o si una transferencia recibe categoría.
+Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `listo_para_revisar` o el movimiento es `duplicado`, ya está cargado o es el ajuste, `422 validacion` si la categoría o la cuenta no existen, si la contraparte es la misma cuenta, o si una transferencia recibe categoría.
 
 ```json
 {
@@ -739,16 +813,27 @@ Antes de cada alta se vuelve a controlar que no esté en Firefly; lo que aparezc
       "saldo_actual": "515877.01",
       "diferencia": "0.00",
       "cierra": true
+    },
+    {
+      "moneda": "USD",
+      "saldo_anterior": "0.00",
+      "movimientos": "6.77",
+      "saldo_actual": "6.77",
+      "diferencia": "0.00",
+      "cierra": true
     }
   ],
   "resumen": {
-    "total": 6,
-    "nuevos": 4,
+    "total": 8,
+    "nuevos": 6,
     "duplicados": 1,
     "excluidos": 1,
     "transferencias": 1,
     "sin_categoria": 0,
-    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+    "totales": [
+      { "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" },
+      { "moneda": "USD", "entradas": "0.00", "salidas": "-6.77" }
+    ]
   },
   "subida_anterior": null,
   "resultado": null
@@ -766,6 +851,12 @@ Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo
 _Ninguno._
 
 ## Changelog
+
+### v0.2 — 2026-12-26
+
+- `importe` y `moneda` van como figuran en el extracto, también en los consumos en dólares.
+- Movimiento nuevo en el plan, con el flag `ajuste_dolares`, que compensa los centavos de los [consumos en dólares](#consumos-en-dólares). Ningún campo cambia de nombre ni de tipo.
+- Los ejemplos de `s_a1` suman un consumo en dólares y su ajuste.
 
 ### v0.1 — 2026-12-25
 
