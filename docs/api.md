@@ -1,0 +1,772 @@
+# Contrato de la API — v0.1
+
+Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
+
+Los datos de los ejemplos son ficticios.
+
+## Endpoints
+
+| Método | Ruta | Uso |
+|---|---|---|
+| POST | [`/api/auth/login`](#post-apiauthlogin) | Inicia sesión |
+| POST | [`/api/auth/logout`](#post-apiauthlogout) | Cierra la sesión |
+| GET | [`/api/me`](#get-apime) | Usuario logueado |
+| GET | [`/api/cuentas`](#get-apicuentas) | Cuentas del usuario |
+| GET | [`/api/categorias`](#get-apicategorias) | Categorías del usuario |
+| POST | [`/api/subidas`](#post-apisubidas) | Sube uno o más archivos |
+| GET | [`/api/subidas`](#get-apisubidas) | Historial |
+| GET | [`/api/subidas/{id}`](#get-apisubidasid) | Estado de una subida |
+| DELETE | [`/api/subidas/{id}`](#delete-apisubidasid) | Descarta una subida no cargada |
+| POST | [`/api/subidas/{id}/cuenta`](#post-apisubidasidcuenta) | Asigna la cuenta |
+| GET | [`/api/subidas/{id}/plan`](#get-apisubidasidplan) | Movimientos para revisar |
+| PATCH | [`/api/subidas/{id}/movimientos/{mid}`](#patch-apisubidasidmovimientosmid) | Corrige un movimiento |
+| POST | [`/api/subidas/{id}/cargar`](#post-apisubidasidcargar) | Carga en Firefly |
+
+---
+
+## Convenciones
+
+- **Formato.** JSON en UTF-8, salvo la subida de archivos (`multipart/form-data`).
+- **Importes.** Texto con punto decimal y dos decimales: `"-480984.00"`. Negativo = sale de la cuenta. No convertirlos a `number` para sumar: los totales vienen calculados.
+- **Moneda.** `"ARS"` o `"USD"`.
+- **Fechas.** `"AAAA-MM-DD"`, sin hora ni zona: no pasarlas por `new Date()`, que puede correrlas un día.
+- **Momentos.** ISO 8601 con zona: `"2026-12-20T10:15:00-03:00"`.
+- **Ids.** Texto opaco; no interpretar su contenido.
+- **Campos sin valor.** Van siempre, con `null`. Las listas vacías van como `[]`.
+- **Compatibilidad.** El cliente ignora los campos y `flags` que no conoce.
+
+### Sesión
+
+Cookie `ff3imp_sesion`: `HttpOnly`, `SameSite=Strict` y `Secure` cuando se sirve por HTTPS. Vence a las 12 horas del login. Todos los endpoints la exigen, menos el login; sin sesión válida responden `401 no_autenticado`.
+
+Cada usuario ve solo lo suyo: una subida de otro usuario responde `404`, igual que una que no existe.
+
+### Errores
+
+Todos los errores tienen esta forma. `mensaje` está en español y se puede mostrar tal cual; `detalle` es un objeto, `{}` si no hay nada que agregar.
+
+```json
+{
+  "error": {
+    "codigo": "estado_invalido",
+    "mensaje": "La subida ya se cargó y no se puede modificar.",
+    "detalle": { "estado": "cargado" }
+  }
+}
+```
+
+| HTTP | `codigo` | Cuándo |
+|---|---|---|
+| 401 | `no_autenticado` | No hay sesión o venció |
+| 401 | `credenciales_invalidas` | Usuario o contraseña incorrectos (solo login) |
+| 404 | `no_encontrado` | La subida o el movimiento no existe o es de otro usuario |
+| 409 | `estado_invalido` | El estado actual no permite la operación; `detalle.estado` lo indica |
+| 409 | `cuenta_no_coincide` | La cuenta elegida contradice lo que dice el archivo |
+| 413 | `archivo_muy_grande` | Un archivo supera los 20 MB; `detalle.archivo` indica cuál |
+| 422 | `validacion` | Datos inválidos; `detalle.campos` es un objeto `campo → mensaje` |
+| 429 | `demasiados_intentos` | Demasiados logins fallidos; `detalle.reintentar_en` son segundos |
+| 500 | `interno` | Error inesperado |
+| 502 | `firefly_error` | Firefly no responde o rechazó el token |
+
+`401`, `422` y `500` pueden aparecer en cualquier endpoint. Los demás se indican en cada uno.
+
+Que un **archivo** se rechace no es un error HTTP: la subida queda en estado `rechazado`, con su motivo.
+
+---
+
+## Objetos
+
+### Subida
+
+La misma forma en todos los endpoints que devuelven subidas.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | |
+| `archivo` | texto | Nombre original del archivo |
+| `creada` | momento | |
+| `estado` | texto | Ver abajo |
+| `motivo_rechazo` | objeto \| `null` | `{codigo, mensaje}`, solo si `estado` es `rechazado` |
+| `formato` | texto \| `null` | Lector detectado; `null` si no se reconoció |
+| `cuenta` | texto \| `null` | `clave` de [`/api/cuentas`](#get-apicuentas) |
+| `cuentas_posibles` | lista de texto | Claves para elegir cuando `estado` es `requiere_cuenta`; si no, `[]` |
+| `periodo` | objeto \| `null` | `{desde, hasta}`, fechas inclusive |
+| `control_saldo` | lista \| `null` | Un control por moneda; `null` si el archivo no se leyó o no trae saldos |
+| `resumen` | [Resumen](#resumen) \| `null` | `null` hasta que se pide el plan por primera vez |
+| `subida_anterior` | objeto \| `null` | `{id, creada, estado}` de la última subida del usuario con el mismo archivo |
+| `resultado` | [Resultado](#resultado) \| `null` | `null` hasta que termina un intento de carga |
+
+**`estado`**
+
+```
+detectando → requiere_cuenta → listo_para_revisar ⇄ cargando → cargado
+     └──────────────┴──→ rechazado
+```
+
+| Estado | Qué significa | Qué se puede hacer |
+|---|---|---|
+| `detectando` | Se está leyendo el archivo | Esperar |
+| `requiere_cuenta` | No se pudo saber la cuenta | Asignar cuenta, descartar |
+| `listo_para_revisar` | Leído y con cuenta | Ver plan, corregir, cargar, descartar |
+| `cargando` | Se está cargando en Firefly | Ver plan, esperar |
+| `cargado` | Todo cargado | Ver plan |
+| `rechazado` | No se puede cargar | Descartar |
+
+Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar`. Una carga con errores vuelve de `cargando` a `listo_para_revisar`.
+
+**`motivo_rechazo.codigo`**
+
+| Código | Cuándo |
+|---|---|
+| `formato_desconocido` | Ningún lector reconoce el archivo |
+| `archivo_ilegible` | Se reconoció el formato, pero no se pudo leer |
+| `cuenta_de_otro_usuario` | El archivo es de una cuenta del otro usuario |
+| `sin_cuenta_para_formato` | El usuario no tiene ninguna cuenta que acepte ese formato |
+| `saldo_no_cierra` | El control de saldo no cierra al centavo; `control_saldo` muestra la diferencia |
+
+**`formato`**: `visa_galicia_v1`, `visa_galicia_v2`, `visa_nacion`, `mp_mastercard_pdf`, `galicia_xlsx`, `bna_csv`, `mp_csv`, `payoneer_csv`.
+
+**`control_saldo[]`**: `{moneda, saldo_anterior, movimientos, saldo_actual, diferencia, cierra}`. `movimientos` es la suma de los movimientos con el signo del extracto, y `diferencia = saldo_anterior + movimientos − saldo_actual`. En una tarjeta los saldos son deuda, así que un consumo suma, al revés que en `importe`.
+
+### Resumen
+
+| Campo | Descripción |
+|---|---|
+| `total` | Movimientos del archivo = `nuevos + duplicados + excluidos` |
+| `nuevos`, `duplicados`, `excluidos` | Cantidad por `estado` |
+| `transferencias` | De los nuevos, cuántos son transferencias |
+| `sin_categoria` | De los nuevos, cuántos no tienen categoría (las transferencias no cuentan) |
+| `totales` | Por moneda, solo de los nuevos: `{moneda, entradas, salidas}`. `salidas` es negativo |
+
+### Movimiento
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `id` | texto | Único dentro de la subida |
+| `fecha` | fecha | Ya ajustada por la regla de cuotas |
+| `descripcion` | texto | |
+| `importe`, `moneda` | texto | |
+| `cuota` | texto \| `null` | `"05/12"` |
+| `tipo` | texto | `gasto`, `ingreso` o `transferencia` |
+| `contraparte` | texto \| `null` | `clave` de la otra cuenta; solo en transferencias |
+| `categoria` | texto \| `null` | `nombre` de [`/api/categorias`](#get-apicategorias) |
+| `categoria_origen` | texto \| `null` | `regla`, `cache`, `haiku` o `manual`; `null` si no tiene categoría |
+| `estado` | texto | `nuevo`, `duplicado` (ya estaba en Firefly) o `excluido` (lo sacó el usuario) |
+| `flags` | lista de texto | `sin_categoria`, `posible_transferencia` |
+| `cargado` | booleano | Si esta subida ya lo cargó en Firefly |
+
+### Resultado
+
+Refleja el total de la subida aunque se haya cargado en varios intentos.
+
+| Campo | Descripción |
+|---|---|
+| `finalizado` | Momento en que terminó el último intento |
+| `cargados` | Movimientos con `cargado: true` |
+| `salteados` | Duplicados y excluidos |
+| `errores` | Del último intento: lista de `{movimiento_id, mensaje}` |
+
+---
+
+## Sesión
+
+### `POST /api/auth/login`
+
+```json
+{ "usuario": "usuario1", "password": "una-contraseña" }
+```
+
+`200`, con la cookie de sesión:
+
+```json
+{ "usuario": "usuario1" }
+```
+
+Errores: `401 credenciales_invalidas` (no aclara si falló el usuario o la contraseña), `429 demasiados_intentos`.
+
+```json
+{
+  "error": {
+    "codigo": "credenciales_invalidas",
+    "mensaje": "Usuario o contraseña incorrectos.",
+    "detalle": {}
+  }
+}
+```
+
+### `POST /api/auth/logout`
+
+Sin cuerpo. `204`, sin cuerpo, y borra la cookie.
+
+### `GET /api/me`
+
+`200`:
+
+```json
+{ "usuario": "usuario1" }
+```
+
+---
+
+## Catálogos
+
+### `GET /api/cuentas`
+
+`nombre` es el que tiene la cuenta en Firefly. Una cuenta con `formatos: []` no recibe archivos: solo sirve como contraparte de transferencias.
+
+`200`:
+
+```json
+{
+  "cuentas": [
+    { "clave": "galicia_ca", "nombre": "Caja de ahorro Galicia", "moneda": "ARS", "formatos": ["galicia_xlsx"] },
+    { "clave": "visa_galicia", "nombre": "Visa Galicia", "moneda": "ARS", "formatos": ["visa_galicia_v1", "visa_galicia_v2"] },
+    { "clave": "mp_cuenta", "nombre": "Mercado Pago", "moneda": "ARS", "formatos": ["mp_csv"] },
+    { "clave": "payoneer", "nombre": "Payoneer", "moneda": "USD", "formatos": ["payoneer_csv"] },
+    { "clave": "fima", "nombre": "Fondo Fima", "moneda": "ARS", "formatos": [] }
+  ]
+}
+```
+
+Errores: `502 firefly_error`.
+
+### `GET /api/categorias`
+
+Ordenadas por nombre. Se crean solo en Firefly.
+
+`200`:
+
+```json
+{
+  "categorias": [
+    { "id": "4", "nombre": "Banco" },
+    { "id": "2", "nombre": "Movilidad" },
+    { "id": "1", "nombre": "Salud" },
+    { "id": "3", "nombre": "Servicios" },
+    { "id": "5", "nombre": "Supermercado" }
+  ]
+}
+```
+
+Errores: `502 firefly_error`.
+
+---
+
+## Subidas
+
+### `POST /api/subidas`
+
+`multipart/form-data` con el campo `archivos` repetido, uno por archivo. Hasta 20 archivos de 20 MB cada uno.
+
+`201`, con una subida por archivo y en el mismo orden. Responde cuando terminó la detección, así que lo normal es no recibir `detectando`; si llega, consultar [`GET /api/subidas/{id}`](#get-apisubidasid).
+
+El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archivo de otro usuario y saldo que no cierra.
+
+```json
+{
+  "subidas": [
+    {
+      "id": "s_a1",
+      "archivo": "resumen_visa_dic_2026.pdf",
+      "creada": "2026-12-20T10:15:00-03:00",
+      "estado": "listo_para_revisar",
+      "motivo_rechazo": null,
+      "formato": "visa_galicia_v2",
+      "cuenta": "visa_galicia",
+      "cuentas_posibles": [],
+      "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
+      "control_saldo": [
+        {
+          "moneda": "ARS",
+          "saldo_anterior": "350000.00",
+          "movimientos": "165877.01",
+          "saldo_actual": "515877.01",
+          "diferencia": "0.00",
+          "cierra": true
+        }
+      ],
+      "resumen": null,
+      "subida_anterior": null,
+      "resultado": null
+    },
+    {
+      "id": "s_a2",
+      "archivo": "movimientos.csv",
+      "creada": "2026-12-20T10:15:01-03:00",
+      "estado": "requiere_cuenta",
+      "motivo_rechazo": null,
+      "formato": "mp_csv",
+      "cuenta": null,
+      "cuentas_posibles": ["mp_cuenta"],
+      "periodo": null,
+      "control_saldo": null,
+      "resumen": null,
+      "subida_anterior": null,
+      "resultado": null
+    },
+    {
+      "id": "s_a3",
+      "archivo": "resumen_nacion.pdf",
+      "creada": "2026-12-20T10:15:02-03:00",
+      "estado": "rechazado",
+      "motivo_rechazo": {
+        "codigo": "cuenta_de_otro_usuario",
+        "mensaje": "Este archivo es de la cuenta visa_nacion del otro usuario."
+      },
+      "formato": "visa_nacion",
+      "cuenta": null,
+      "cuentas_posibles": [],
+      "periodo": null,
+      "control_saldo": null,
+      "resumen": null,
+      "subida_anterior": null,
+      "resultado": null
+    },
+    {
+      "id": "s_a4",
+      "archivo": "resumen_visa_nov_2026.pdf",
+      "creada": "2026-12-20T10:15:03-03:00",
+      "estado": "rechazado",
+      "motivo_rechazo": {
+        "codigo": "saldo_no_cierra",
+        "mensaje": "El control de saldo no cierra: hay una diferencia de 1500.00 ARS."
+      },
+      "formato": "visa_galicia_v2",
+      "cuenta": "visa_galicia",
+      "cuentas_posibles": [],
+      "periodo": { "desde": "2026-10-23", "hasta": "2026-11-19" },
+      "control_saldo": [
+        {
+          "moneda": "ARS",
+          "saldo_anterior": "280000.00",
+          "movimientos": "71500.00",
+          "saldo_actual": "350000.00",
+          "diferencia": "1500.00",
+          "cierra": false
+        }
+      ],
+      "resumen": null,
+      "subida_anterior": {
+        "id": "s_90",
+        "creada": "2026-12-19T18:02:00-03:00",
+        "estado": "rechazado"
+      },
+      "resultado": null
+    }
+  ]
+}
+```
+
+Si `subida_anterior` no es `null`, el archivo ya se había subido: conviene avisarlo. Se puede seguir igual, porque lo ya cargado sale como `duplicado`.
+
+Errores: `413 archivo_muy_grande` (no se procesa ningún archivo del pedido), `422 validacion` si no hay archivos o son demasiados.
+
+### `GET /api/subidas`
+
+Historial del usuario, de la más nueva a la más vieja, sin paginar. Incluye las rechazadas y las que no se cargaron.
+
+`200`:
+
+```json
+{
+  "subidas": [
+    {
+      "id": "s_80",
+      "archivo": "resumen_visa_oct_2026.pdf",
+      "creada": "2026-10-25T09:30:00-03:00",
+      "estado": "cargado",
+      "motivo_rechazo": null,
+      "formato": "visa_galicia_v2",
+      "cuenta": "visa_galicia",
+      "cuentas_posibles": [],
+      "periodo": { "desde": "2026-09-25", "hasta": "2026-10-22" },
+      "control_saldo": [
+        {
+          "moneda": "ARS",
+          "saldo_anterior": "240000.00",
+          "movimientos": "40000.00",
+          "saldo_actual": "280000.00",
+          "diferencia": "0.00",
+          "cierra": true
+        }
+      ],
+      "resumen": {
+        "total": 12,
+        "nuevos": 11,
+        "duplicados": 1,
+        "excluidos": 0,
+        "transferencias": 1,
+        "sin_categoria": 0,
+        "totales": [{ "moneda": "ARS", "entradas": "240000.00", "salidas": "-275000.00" }]
+      },
+      "subida_anterior": null,
+      "resultado": {
+        "finalizado": "2026-10-25T09:41:12-03:00",
+        "cargados": 11,
+        "salteados": 1,
+        "errores": []
+      }
+    }
+  ]
+}
+```
+
+### `GET /api/subidas/{id}`
+
+`200`: una [Subida](#subida). Sirve para seguir los estados `detectando` y `cargando`, consultando cada 2 segundos.
+
+```json
+{
+  "id": "s_a1",
+  "archivo": "resumen_visa_dic_2026.pdf",
+  "creada": "2026-12-20T10:15:00-03:00",
+  "estado": "listo_para_revisar",
+  "motivo_rechazo": null,
+  "formato": "visa_galicia_v2",
+  "cuenta": "visa_galicia",
+  "cuentas_posibles": [],
+  "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
+  "control_saldo": [
+    {
+      "moneda": "ARS",
+      "saldo_anterior": "350000.00",
+      "movimientos": "165877.01",
+      "saldo_actual": "515877.01",
+      "diferencia": "0.00",
+      "cierra": true
+    }
+  ],
+  "resumen": {
+    "total": 6,
+    "nuevos": 4,
+    "duplicados": 1,
+    "excluidos": 1,
+    "transferencias": 1,
+    "sin_categoria": 1,
+    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+  },
+  "subida_anterior": null,
+  "resultado": {
+    "finalizado": "2026-12-20T10:32:40-03:00",
+    "cargados": 3,
+    "salteados": 2,
+    "errores": [
+      { "movimiento_id": "m_4", "mensaje": "Firefly no respondió. Volvé a intentar la carga." }
+    ]
+  }
+}
+```
+
+El ejemplo es una carga con un error: volvió a `listo_para_revisar` y se puede reintentar.
+
+Errores: `404 no_encontrado`.
+
+### `DELETE /api/subidas/{id}`
+
+Descarta la subida y su archivo. `204`, sin cuerpo.
+
+Errores: `404 no_encontrado`, `409 estado_invalido` si está en `cargando` o `cargado`, o si ya se cargó alguno de sus movimientos.
+
+### `POST /api/subidas/{id}/cuenta`
+
+Solo en `requiere_cuenta`. La cuenta tiene que ser una de `cuentas_posibles`.
+
+```json
+{ "cuenta": "mp_cuenta" }
+```
+
+`200`: la [Subida](#subida) actualizada. Recién ahora se lee el archivo, así que puede quedar en `listo_para_revisar` o en `rechazado`.
+
+```json
+{
+  "id": "s_a2",
+  "archivo": "movimientos.csv",
+  "creada": "2026-12-20T10:15:01-03:00",
+  "estado": "listo_para_revisar",
+  "motivo_rechazo": null,
+  "formato": "mp_csv",
+  "cuenta": "mp_cuenta",
+  "cuentas_posibles": [],
+  "periodo": { "desde": "2026-12-01", "hasta": "2026-12-19" },
+  "control_saldo": null,
+  "resumen": null,
+  "subida_anterior": null,
+  "resultado": null
+}
+```
+
+Errores: `404 no_encontrado`, `409 estado_invalido`, `409 cuenta_no_coincide` (la subida sigue en `requiere_cuenta`), `422 validacion` si no está en `cuentas_posibles`.
+
+```json
+{
+  "error": {
+    "codigo": "cuenta_no_coincide",
+    "mensaje": "El archivo no corresponde a la cuenta elegida.",
+    "detalle": { "cuenta": "mp_cuenta" }
+  }
+}
+```
+
+---
+
+## Revisión y carga
+
+### `GET /api/subidas/{id}/plan`
+
+La primera vez busca duplicados en Firefly y categoriza, así que puede tardar varios segundos. Después devuelve lo guardado, con las correcciones hechas. Los movimientos van en el orden del extracto.
+
+`200`:
+
+```json
+{
+  "subida": {
+    "id": "s_a1",
+    "archivo": "resumen_visa_dic_2026.pdf",
+    "creada": "2026-12-20T10:15:00-03:00",
+    "estado": "listo_para_revisar",
+    "motivo_rechazo": null,
+    "formato": "visa_galicia_v2",
+    "cuenta": "visa_galicia",
+    "cuentas_posibles": [],
+    "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
+    "control_saldo": [
+      {
+        "moneda": "ARS",
+        "saldo_anterior": "350000.00",
+        "movimientos": "165877.01",
+        "saldo_actual": "515877.01",
+        "diferencia": "0.00",
+        "cierra": true
+      }
+    ],
+    "resumen": {
+      "total": 6,
+      "nuevos": 4,
+      "duplicados": 1,
+      "excluidos": 1,
+      "transferencias": 1,
+      "sin_categoria": 1,
+      "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+    },
+    "subida_anterior": null,
+    "resultado": null
+  },
+  "movimientos": [
+    {
+      "id": "m_1",
+      "fecha": "2026-12-05",
+      "descripcion": "SU PAGO EN PESOS",
+      "importe": "350000.00",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "transferencia",
+      "contraparte": "galicia_ca",
+      "categoria": null,
+      "categoria_origen": null,
+      "estado": "nuevo",
+      "flags": [],
+      "cargado": false
+    },
+    {
+      "id": "m_2",
+      "fecha": "2026-11-25",
+      "descripcion": "OSDE 000000000000000",
+      "importe": "-480984.00",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": "Salud",
+      "categoria_origen": "regla",
+      "estado": "nuevo",
+      "flags": [],
+      "cargado": false
+    },
+    {
+      "id": "m_3",
+      "fecha": "2026-12-03",
+      "descripcion": "SUPERMERCADO EJEMPLO",
+      "importe": "-20200.02",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": "Supermercado",
+      "categoria_origen": "haiku",
+      "estado": "nuevo",
+      "flags": [],
+      "cargado": false
+    },
+    {
+      "id": "m_4",
+      "fecha": "2026-12-14",
+      "descripcion": "TIENDA EJEMPLO",
+      "importe": "-12500.00",
+      "moneda": "ARS",
+      "cuota": "05/12",
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": null,
+      "categoria_origen": null,
+      "estado": "nuevo",
+      "flags": ["sin_categoria"],
+      "cargado": false
+    },
+    {
+      "id": "m_5",
+      "fecha": "2026-11-28",
+      "descripcion": "MERPAGO*AUSOL",
+      "importe": "-1192.99",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": "Movilidad",
+      "categoria_origen": "cache",
+      "estado": "duplicado",
+      "flags": [],
+      "cargado": false
+    },
+    {
+      "id": "m_6",
+      "fecha": "2026-12-10",
+      "descripcion": "KIOSCO EJEMPLO",
+      "importe": "-1000.00",
+      "moneda": "ARS",
+      "cuota": null,
+      "tipo": "gasto",
+      "contraparte": null,
+      "categoria": "Supermercado",
+      "categoria_origen": "manual",
+      "estado": "excluido",
+      "flags": [],
+      "cargado": false
+    }
+  ]
+}
+```
+
+Errores: `404 no_encontrado`, `409 estado_invalido` en `detectando`, `requiere_cuenta` o `rechazado`, `502 firefly_error`.
+
+### `PATCH /api/subidas/{id}/movimientos/{mid}`
+
+Solo en `listo_para_revisar`. Cambian únicamente los campos enviados; hace falta al menos uno.
+
+| Campo | Efecto |
+|---|---|
+| `categoria` | `nombre` de una categoría existente: queda con `categoria_origen: "manual"` y se recuerda como confirmada para ese comercio. Mandar la misma que ya tiene la confirma. `null` la saca, solo de este movimiento |
+| `excluido` | `true` lo pasa a `excluido`; `false` lo vuelve a `nuevo` |
+| `contraparte` | `clave` de otra cuenta del usuario: pasa a `transferencia` y pierde la categoría. `null` lo vuelve a `gasto` o `ingreso`, según el signo, y sin categoría |
+
+El cambio afecta solo a este movimiento, no a otros del mismo comercio.
+
+Ejemplo, corregir la categoría de `m_4`:
+
+```json
+{ "categoria": "Servicios" }
+```
+
+`200`, con el movimiento y el resumen recalculado:
+
+```json
+{
+  "movimiento": {
+    "id": "m_4",
+    "fecha": "2026-12-14",
+    "descripcion": "TIENDA EJEMPLO",
+    "importe": "-12500.00",
+    "moneda": "ARS",
+    "cuota": "05/12",
+    "tipo": "gasto",
+    "contraparte": null,
+    "categoria": "Servicios",
+    "categoria_origen": "manual",
+    "estado": "nuevo",
+    "flags": [],
+    "cargado": false
+  },
+  "resumen": {
+    "total": 6,
+    "nuevos": 4,
+    "duplicados": 1,
+    "excluidos": 1,
+    "transferencias": 1,
+    "sin_categoria": 0,
+    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+  }
+}
+```
+
+Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `listo_para_revisar` o el movimiento es `duplicado` o ya está cargado, `422 validacion` si la categoría o la cuenta no existen, si la contraparte es la misma cuenta, o si una transferencia recibe categoría.
+
+```json
+{
+  "error": {
+    "codigo": "validacion",
+    "mensaje": "La categoría no existe en Firefly.",
+    "detalle": { "campos": { "categoria": "No existe la categoría «Mascotas»." } }
+  }
+}
+```
+
+### `POST /api/subidas/{id}/cargar`
+
+Sin cuerpo. Solo en `listo_para_revisar`. Carga los movimientos `nuevo` que todavía no se cargaron.
+
+`202`: la carga sigue en segundo plano y la respuesta es la [Subida](#subida) en `cargando`. Consultar [`GET /api/subidas/{id}`](#get-apisubidasid) hasta que cambie el estado:
+
+- `cargado`: terminó sin errores.
+- `listo_para_revisar`: hubo errores, detallados en `resultado.errores`. Llamar de nuevo a `cargar` reintenta solo lo que falta.
+
+Antes de cada alta se vuelve a controlar que no esté en Firefly; lo que aparezca ahí pasa a `duplicado`.
+
+```json
+{
+  "id": "s_a1",
+  "archivo": "resumen_visa_dic_2026.pdf",
+  "creada": "2026-12-20T10:15:00-03:00",
+  "estado": "cargando",
+  "motivo_rechazo": null,
+  "formato": "visa_galicia_v2",
+  "cuenta": "visa_galicia",
+  "cuentas_posibles": [],
+  "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
+  "control_saldo": [
+    {
+      "moneda": "ARS",
+      "saldo_anterior": "350000.00",
+      "movimientos": "165877.01",
+      "saldo_actual": "515877.01",
+      "diferencia": "0.00",
+      "cierra": true
+    }
+  ],
+  "resumen": {
+    "total": 6,
+    "nuevos": 4,
+    "duplicados": 1,
+    "excluidos": 1,
+    "transferencias": 1,
+    "sin_categoria": 0,
+    "totales": [{ "moneda": "ARS", "entradas": "350000.00", "salidas": "-513684.02" }]
+  },
+  "subida_anterior": null,
+  "resultado": null
+}
+```
+
+Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `listo_para_revisar`, si ya hay una carga en curso o si todavía no se pidió el plan.
+
+---
+
+## Pendientes
+
+Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo del JSON; el back lo resuelve en una versión nueva y lo saca de acá.
+
+_Ninguno._
+
+## Changelog
+
+### v0.1 — 2026-12-25
+
+Primera versión.
