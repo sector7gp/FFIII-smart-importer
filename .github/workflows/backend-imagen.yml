@@ -1,8 +1,11 @@
 name: imagen
 
+# Prueba que la imagen compile y arranque, solo en PRs.
+# La publicación en GHCR está en publicar-imagen.yml (por tag o manual).
+
 on:
   pull_request:
-    paths: &rutas
+    paths:
       - "backend/src/**"
       - "backend/pyproject.toml"
       - "frontend/**"
@@ -12,16 +15,13 @@ on:
       - "compose.yaml"
       - ".github/workflows/backend-imagen.yml"
       - ".github/probar-imagen.sh"
-  push:
-    branches: [main]
-    paths: *rutas
 
 permissions:
   contents: read
 
 concurrency:
   group: imagen-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   probar:
@@ -39,35 +39,3 @@ jobs:
           cache-to: type=gha,mode=max
       - run: bash .github/probar-imagen.sh ff3imp:prueba
 
-  publicar:
-    if: github.event_name == 'push'
-    needs: probar
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest
-            type=sha
-      - uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
