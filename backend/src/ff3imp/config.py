@@ -1,6 +1,7 @@
 """Configuración local: `.env` y `config/cuentas.yaml` (PLAN.md §4)."""
 
 import os
+import re
 from pathlib import Path
 from typing import Annotated, Self
 
@@ -10,8 +11,10 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    RootModel,
     SecretStr,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -71,10 +74,32 @@ class _ArchivoCuentas(_Modelo):
     usuarios: dict[str, Usuario]
 
 
+class Regla(_Modelo):
+    match: str  # regex sobre la descripción, sin distinguir mayúsculas
+    categoria: str
+
+    @field_validator("match")
+    @classmethod
+    def _regex_valida(cls, valor: str) -> str:
+        try:
+            re.compile(valor)
+        except re.error:
+            raise ValueError("la regex no es válida") from None
+        return valor
+
+    def coincide(self, descripcion: str) -> bool:
+        return re.search(self.match, descripcion, re.IGNORECASE) is not None
+
+
+class _ArchivoReglas(RootModel[dict[str, list[Regla]]]):
+    pass
+
+
 class Config(_Modelo):
     ff3_url: str
     usuarios: dict[str, Usuario]
     tokens: dict[str, SecretStr]
+    reglas: dict[str, list[Regla]] = {}
 
     def token(self, usuario: str) -> SecretStr:
         """Token de Firefly del usuario. Solo se exige el del usuario que se va a usar."""
@@ -106,19 +131,23 @@ def cargar_config(raiz: Path | None = None) -> Config:
     if not url.startswith(("http://", "https://")):
         raise ErrorConfig("FF3_URL falta en el .env o no empieza con http:// o https://.")
 
-    usuarios = _leer_cuentas(raiz / "config" / "cuentas.yaml")
+    usuarios = _leer_yaml(raiz / "config" / "cuentas.yaml", _ArchivoCuentas).usuarios
     tokens = {
         nombre: SecretStr(token)
         for nombre, usuario in usuarios.items()
         if (token := (entorno.get(usuario.token_env) or "").strip())
     }
-    return Config(ff3_url=url, usuarios=usuarios, tokens=tokens)
+    ruta_reglas = raiz / "config" / "reglas.yaml"  # opcional
+    reglas = _leer_yaml(ruta_reglas, _ArchivoReglas).root if ruta_reglas.exists() else {}
+    if sobran := sorted(reglas.keys() - usuarios.keys()):
+        raise ErrorConfig(f"reglas.yaml nombra usuarios desconocidos: {', '.join(sobran)}.")
+    return Config(ff3_url=url, usuarios=usuarios, tokens=tokens, reglas=reglas)
 
 
-def _leer_cuentas(ruta: Path) -> dict[str, Usuario]:
+def _leer_yaml[M: BaseModel](ruta: Path, modelo: type[M]) -> M:
     try:
         datos = yaml.safe_load(ruta.read_text("utf-8"))
-        return _ArchivoCuentas.model_validate(datos).usuarios
+        return modelo.model_validate(datos)
     except OSError as e:
         raise ErrorConfig(f"No se pudo leer {ruta.name}: {e.strerror}.") from None
     except yaml.YAMLError as e:
