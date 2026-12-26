@@ -13,8 +13,15 @@ from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
 from ff3imp.ff3 import CategoriaFF3, ClienteFF3, CuentaFF3, ErrorFF3, RechazoFF3
 from ff3imp.lectores import leer_pdf
-from ff3imp.modelo import Movimiento
+from ff3imp.modelo import Moneda, Movimiento
 from ff3imp.plan import Fila, Plan, armar_plan, rango
+
+
+class CuentaUsuario(BaseModel):
+    clave: str
+    nombre: str
+    moneda: Moneda
+    formatos: list[str]
 
 
 class ErrorDeCarga(BaseModel):
@@ -38,6 +45,22 @@ def listar_cuentas(
 ) -> list[CuentaFF3]:
     with _cliente(config, usuario, transporte) as ff3:
         return ff3.cuentas()
+
+
+def cuentas_de_usuario(
+    config: Config, usuario: str, *, transporte: httpx.BaseTransport | None = None
+) -> list[CuentaUsuario]:
+    """Las cuentas de cuentas.yaml, con el nombre que tienen en Firefly."""
+    nombres = {c.id: c.nombre for c in listar_cuentas(config, usuario, transporte=transporte)}
+    return [
+        CuentaUsuario(
+            clave=clave,
+            nombre=nombres.get(c.ff3_id or "", clave),
+            moneda=c.moneda,
+            formatos=c.formato,
+        )
+        for clave, c in config.usuarios[usuario].cuentas.items()
+    ]
 
 
 def listar_categorias(

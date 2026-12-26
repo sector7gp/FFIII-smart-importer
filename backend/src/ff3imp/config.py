@@ -20,6 +20,8 @@ from pydantic import (
 
 from ff3imp.modelo import Moneda
 
+_HASH_BCRYPT = re.compile(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}")
+
 
 class ErrorConfig(Exception):
     """La configuración falta o es inválida. El mensaje se le puede mostrar al usuario."""
@@ -100,6 +102,9 @@ class Config(_Modelo):
     usuarios: dict[str, Usuario]
     tokens: dict[str, SecretStr]
     reglas: dict[str, list[Regla]] = {}
+    # Solo los usa la API: la CLI funciona sin ellos.
+    secreto_sesion: SecretStr | None = None
+    passwords: dict[str, SecretStr] = {}  # hash bcrypt por usuario; sin hash no hay login
 
     def token(self, usuario: str) -> SecretStr:
         """Token de Firefly del usuario. Solo se exige el del usuario que se va a usar."""
@@ -132,16 +137,31 @@ def cargar_config(raiz: Path | None = None) -> Config:
         raise ErrorConfig("FF3_URL falta en el .env o no empieza con http:// o https://.")
 
     usuarios = _leer_yaml(raiz / "config" / "cuentas.yaml", _ArchivoCuentas).usuarios
-    tokens = {
-        nombre: SecretStr(token)
-        for nombre, usuario in usuarios.items()
-        if (token := (entorno.get(usuario.token_env) or "").strip())
-    }
+
+    def secreto(variable: str) -> SecretStr | None:
+        valor = (entorno.get(variable) or "").strip()
+        return SecretStr(valor) if valor else None
+
+    tokens = {n: t for n, usuario in usuarios.items() if (t := secreto(usuario.token_env))}
+    passwords = {n: p for n in usuarios if (p := secreto(f"WEB_PASSWORD_{n.upper()}"))}
+    for nombre, valor in passwords.items():
+        if not _HASH_BCRYPT.fullmatch(valor.get_secret_value()):
+            raise ErrorConfig(
+                f"WEB_PASSWORD_{nombre.upper()} no es un hash bcrypt: generalo con"
+                " `ff3imp hash-password` y ponelo entre comillas simples."
+            )
     ruta_reglas = raiz / "config" / "reglas.yaml"  # opcional
     reglas = _leer_yaml(ruta_reglas, _ArchivoReglas).root if ruta_reglas.exists() else {}
     if sobran := sorted(reglas.keys() - usuarios.keys()):
         raise ErrorConfig(f"reglas.yaml nombra usuarios desconocidos: {', '.join(sobran)}.")
-    return Config(ff3_url=url, usuarios=usuarios, tokens=tokens, reglas=reglas)
+    return Config(
+        ff3_url=url,
+        usuarios=usuarios,
+        tokens=tokens,
+        reglas=reglas,
+        secreto_sesion=secreto("WEB_SESSION_SECRET"),
+        passwords=passwords,
+    )
 
 
 def _leer_yaml[M: BaseModel](ruta: Path, modelo: type[M]) -> M:
