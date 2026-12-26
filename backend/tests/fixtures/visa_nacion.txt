@@ -1,0 +1,17 @@
+                                                                                          PAGINA:     1/ 2
+                                                                                          CUIT:                     30 50001091 2
+                                                                                          N DE CUENTA:              0000000000
+                  EJEMPLO/TITULAR                                          CIERRE ACTUAL: 22 Oct 26
+
+VTO. ANTERIOR          16 Oct 26 SALDO ANTERIOR $           100000,00   U$S             10,00             PROXIMO CIERRE               10 Dic 26
+CIERRE ANTERIOR        24 Sep 26 PAGO MIN. ANT. $            10000,00                                     PROXIMO VTO.                 18 Dic 26
+
+          FECHA COMPROBANTE             DETALLE DE TRANSACCION                                             PESOS                 DOLARES
+
+                                    SALDO ANTERIOR                                                     48.000,00                    0,00
+           06.10.26                 SU PAGO EN PESOS                                                   48.000,00-                             _
+           21.09.26       202609*   IMPUESTO EJEMPLO                                                   49.000,18
+           20.10.26       202610*   IMPUESTO EJEMPLO                                                   49.000,18
+
+           Tarjeta 3333 Total Consumos de TITULAR EJEMPLO                                              98.000,36                    0,00
+                                                                       SALDO ACTUAL        $         98.000,36

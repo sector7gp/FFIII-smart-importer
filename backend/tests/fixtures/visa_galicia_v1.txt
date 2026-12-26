@@ -1,0 +1,31 @@
+                                                                                          PAGINA:     1/ 2
+                                                                                          CUIT:                     30-50000173-5
+                                                                                          N DE CUENTA:              0000000000
+                  EJEMPLO/TITULAR                                          CIERRE ACTUAL: 05 Nov 26
+
+VTO. ANTERIOR          16 Oct 26 SALDO ANTERIOR $           100000,00   U$S             10,00             PROXIMO CIERRE               10 Dic 26
+CIERRE ANTERIOR        08 Oct 26 PAGO MIN. ANT. $            10000,00                                     PROXIMO VTO.                 18 Dic 26
+
+          FECHA COMPROBANTE           DETALLE DE TRANSACCION                                               PESOS                 DOLARES
+
+                                    SALDO ANTERIOR                                                    100.000,00                   10,00
+           16.10.26                 SU PAGO EN PESOS                                                   90.000,00-
+           16.10.26                 SU PAGO EN USD                                                                                 10,00-
+           16.10.26                 DEV.IMP. RG 5617 30%(     33333,33)                                10.000,00-                              _
+           15.04.26       100001*   TIENDA EJEMPLO                Cuota 07/12                          65.000,00
+           01.09.26       100002*   FERRETERIA EJEMPLO            Cuota 03/03                           5.000,50
+           10.10.26       100003K   PEAJE EJEMPLO                                                       1.192,99
+           10.10.26       100004K   PEAJE EJEMPLO                                                       1.192,99
+                Lectura de datos para el pago
+                                                                                               PAGINA:            2/ 2
+
+FECHA COMPROBANTE          DETALLE DE TRANSACCION                                    PESOS           DOLARES
+
+02.11.26     100005K    SERVICIO WEB EJEMPLO  USD          6,77                                         6,77
+Tarjeta 1111 Total Consumos de TITULAR EJEMPLO                                   72.386,48              6,77 _
+03.11.26     200001*    LIBRERIA EJEMPLO                                          2.000,00
+Tarjeta 2222 Total Consumos de ADICIONAL EJEMPLO                                  2.000,00              0,00 _
+05.11.26                 IVA RG 4240 21%(    1000,00)                               210,00
+                                                           __________________________________________________________
+                                                           SALDO ACTUAL       $         74.596,48 U$S          6,77
+                                                           PAGO MINIMO        $          7.500,00

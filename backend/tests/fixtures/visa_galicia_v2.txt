@@ -1,0 +1,31 @@
+               Tarjeta Crédito VISA
+
+   TITULAR EJEMPLO                      N° Cuenta: 0000000000
+
+                                                  05-Nov-26    13-Nov-26      10-Dic-26         18-Dic-26      07-Ene-27       15-Ene-27
+
+    CONSOLIDADO                                                                                                    PESOS             DÓLARES
+
+                  SALDO ANTERIOR                                                                               74.596,48                6,77
+13-11-26          TRANSFERENCIA DEUDA           6,77 TC1500,000                                                10.155,00               -6,77
+15-11-26          SU PAGO EN PESOS                                                                            -84.751,48
+
+DETALLE DEL CONSUMO
+FECHA                REFERENCIA                                         CUOTA         COMPROBANTE                  PESOS             DÓLARES
+15-04-26      *   TIENDA EJEMPLO                                           08/12      100001                   65.000,00
+
+08-11-26      K PEAJE EJEMPLO                                                         300001                    1.300,00
+
+DETALLE DEL CONSUMO
+FECHA                REFERENCIA                                 CUOTA     COMPROBANTE          PESOS           DÓLARES
+29-11-26          SERVICIO WEB EJEMPLO  USD       0,90                    300002                                  0,90
+
+                  TARJETA 1111 Total Consumos de TITULAR EJEMPLO                           66.300,00              0,90
+
+01-12-26      *   LIBRERIA EJEMPLO                                        400001            2.500,00
+
+                  TARJETA 2222 Total Consumos de ADICIONAL EJEMPLO                          2.500,00              0,00
+
+10-12-26          DB IVA $ 21%                  1.000,00                                      210,00
+
+    TOTAL A PAGAR                                                                          69.010,00              0,90
