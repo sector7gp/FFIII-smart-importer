@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch'
-import type { paths } from './esquema'
+import type { CuerpoError, paths } from './esquema'
 
 export const api = createClient<paths>({
   baseUrl: window.location.origin,
@@ -8,19 +8,18 @@ export const api = createClient<paths>({
 })
 
 export class ErrorApi extends Error {
-  /** Código HTTP, o `null` si no hubo respuesta. */
-  readonly status: number | null
+  /** `codigo` del error de la API, o `null` si no lo mandó ella. */
+  readonly codigo: string | null
 
-  constructor(mensaje: string, status: number | null) {
+  constructor(mensaje: string, codigo: string | null = null) {
     super(mensaje)
     this.name = 'ErrorApi'
-    this.status = status
+    this.codigo = codigo
   }
 }
 
-function mensajeDeApi(cuerpo: unknown): string | undefined {
-  const mensaje = (cuerpo as { error?: { mensaje?: unknown } } | undefined)?.error?.mensaje
-  return typeof mensaje === 'string' ? mensaje : undefined
+export function esSinSesion(error: unknown): boolean {
+  return error instanceof ErrorApi && error.codigo === 'no_autenticado'
 }
 
 /** Espera una llamada de `api` y convierte cualquier falla en un `ErrorApi` con mensaje para mostrar. */
@@ -31,13 +30,15 @@ export async function resolver<T>(
   try {
     resultado = await llamada
   } catch {
-    throw new ErrorApi('No se pudo conectar con el servidor.', null)
+    throw new ErrorApi('No se pudo conectar con el servidor.')
   }
   const { data, error, response } = resultado
   if (!response.ok) {
+    // Un proxy caído, por ejemplo, responde sin el cuerpo de error de la API.
+    const deApi = (error as Partial<CuerpoError> | undefined)?.error
     throw new ErrorApi(
-      mensajeDeApi(error) ?? `El servidor respondió con un error (${response.status}).`,
-      response.status,
+      deApi?.mensaje ?? `El servidor respondió con un error (${response.status}).`,
+      deApi?.codigo,
     )
   }
   return data as T

@@ -1,0 +1,218 @@
+import { http, HttpResponse } from 'msw'
+import type { Cuenta, Subida } from '../api/esquema'
+import { errorApi } from './error'
+import { sinSesion, usuarioMock } from './sesion'
+
+const CUENTAS: Cuenta[] = [
+  { clave: 'galicia_ca', nombre: 'Caja de ahorro Galicia', moneda: 'ARS', formatos: ['galicia_xlsx'] },
+  {
+    clave: 'visa_galicia',
+    nombre: 'Visa Galicia',
+    moneda: 'ARS',
+    formatos: ['visa_galicia_v1', 'visa_galicia_v2'],
+  },
+  { clave: 'mp_cuenta', nombre: 'Mercado Pago', moneda: 'ARS', formatos: ['mp_csv'] },
+  { clave: 'payoneer', nombre: 'Payoneer', moneda: 'USD', formatos: ['payoneer_csv'] },
+  { clave: 'fima', nombre: 'Fondo Fima', moneda: 'ARS', formatos: [] },
+]
+
+const BASE = {
+  motivo_rechazo: null,
+  formato: null,
+  cuenta: null,
+  cuentas_posibles: [],
+  periodo: null,
+  control_saldo: null,
+  resumen: null,
+  subida_anterior: null,
+  resultado: null,
+} satisfies Partial<Subida>
+
+/** Qué se detecta, según el nombre del archivo (el contenido no se mira). */
+function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
+  if (/nacion/i.test(archivo)) {
+    return {
+      estado: 'rechazado',
+      formato: 'visa_nacion',
+      motivo_rechazo: {
+        codigo: 'cuenta_de_otro_usuario',
+        mensaje: 'Este archivo es de la cuenta visa_nacion del otro usuario.',
+      },
+    }
+  }
+  if (/no_cierra/i.test(archivo)) {
+    return {
+      estado: 'rechazado',
+      formato: 'visa_galicia_v2',
+      cuenta: 'visa_galicia',
+      periodo: { desde: '2026-10-23', hasta: '2026-11-19' },
+      motivo_rechazo: {
+        codigo: 'saldo_no_cierra',
+        mensaje: 'El control de saldo no cierra: hay una diferencia de 1500.00 ARS.',
+      },
+      control_saldo: [
+        {
+          moneda: 'ARS',
+          saldo_anterior: '280000.00',
+          movimientos: '71500.00',
+          saldo_actual: '350000.00',
+          diferencia: '1500.00',
+          cierra: false,
+        },
+      ],
+    }
+  }
+  if (/visa.*\.pdf$/i.test(archivo)) {
+    return {
+      estado: 'listo_para_revisar',
+      formato: 'visa_galicia_v2',
+      cuenta: 'visa_galicia',
+      periodo: { desde: '2026-11-20', hasta: '2026-12-17' },
+      control_saldo: [
+        {
+          moneda: 'ARS',
+          saldo_anterior: '350000.00',
+          movimientos: '165877.01',
+          saldo_actual: '515877.01',
+          diferencia: '0.00',
+          cierra: true,
+        },
+      ],
+    }
+  }
+  if (/\.csv$/i.test(archivo)) {
+    return { estado: 'requiere_cuenta', formato: 'mp_csv', cuentas_posibles: ['mp_cuenta'] }
+  }
+  return {
+    estado: 'rechazado',
+    motivo_rechazo: { codigo: 'formato_desconocido', mensaje: 'Formato no reconocido.' },
+  }
+}
+
+const CARGADA: Subida = {
+  ...BASE,
+  id: 's_80',
+  archivo: 'resumen_visa_oct_2026.pdf',
+  creada: '2026-10-25T09:30:00-03:00',
+  estado: 'cargado',
+  formato: 'visa_galicia_v2',
+  cuenta: 'visa_galicia',
+  periodo: { desde: '2026-09-25', hasta: '2026-10-22' },
+  control_saldo: [
+    {
+      moneda: 'ARS',
+      saldo_anterior: '240000.00',
+      movimientos: '40000.00',
+      saldo_actual: '280000.00',
+      diferencia: '0.00',
+      cierra: true,
+    },
+  ],
+  resumen: {
+    total: 12,
+    nuevos: 11,
+    duplicados: 1,
+    excluidos: 0,
+    transferencias: 1,
+    sin_categoria: 0,
+    totales: [{ moneda: 'ARS', entradas: '240000.00', salidas: '-275000.00' }],
+  },
+  resultado: {
+    finalizado: '2026-10-25T09:41:12-03:00',
+    cargados: 11,
+    salteados: 1,
+    errores: [],
+  },
+}
+
+// En memoria, de la más nueva a la más vieja: al recargar la página vuelve al estado inicial.
+let subidasPorUsuario: Record<string, Subida[]> = {}
+let proximoId = 100
+
+export function reiniciarSubidasMock() {
+  subidasPorUsuario = {}
+}
+
+function subidasDe(usuario: string): Subida[] {
+  return (subidasPorUsuario[usuario] ??= [CARGADA])
+}
+
+function noEncontrada() {
+  return errorApi(404, 'no_encontrado', 'La subida no existe.')
+}
+
+function estadoInvalido({ estado }: Subida) {
+  return errorApi(409, 'estado_invalido', 'El estado de la subida no lo permite.', { estado })
+}
+
+export const handlersSubidas = [
+  http.get('/api/cuentas', () =>
+    usuarioMock() === undefined ? sinSesion() : HttpResponse.json({ cuentas: CUENTAS }),
+  ),
+
+  http.get('/api/subidas', () => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    return HttpResponse.json({ subidas: subidasDe(usuario) })
+  }),
+
+  http.post('/api/subidas', async ({ request }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const archivos = (await request.formData()).getAll('archivos') as File[]
+    if (archivos.length === 0 || archivos.length > 20) {
+      const mensaje = 'Hay que subir entre 1 y 20 archivos.'
+      return errorApi(422, 'validacion', mensaje, { campos: { archivos: mensaje } })
+    }
+    const guardadas = subidasDe(usuario)
+    const nuevas = archivos.map(({ name }): Subida => {
+      const anterior = guardadas.find(({ archivo }) => archivo === name)
+      const subida: Subida = {
+        ...BASE,
+        id: `s_${proximoId++}`,
+        archivo: name,
+        creada: '2026-12-20T10:15:00-03:00',
+        ...detectar(name),
+        subida_anterior: anterior
+          ? { id: anterior.id, creada: anterior.creada, estado: anterior.estado }
+          : null,
+      }
+      guardadas.unshift(subida)
+      return subida
+    })
+    return HttpResponse.json({ subidas: nuevas }, { status: 201 })
+  }),
+
+  http.delete('/api/subidas/:id', ({ params }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    if (!subida) return noEncontrada()
+    if (subida.estado === 'cargando' || subida.estado === 'cargado') return estadoInvalido(subida)
+    subidasPorUsuario[usuario] = subidasDe(usuario).filter(({ id }) => id !== params.id)
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  http.post('/api/subidas/:id/cuenta', async ({ params, request }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    if (!subida) return noEncontrada()
+    if (subida.estado !== 'requiere_cuenta') return estadoInvalido(subida)
+    const { cuenta } = (await request.json()) as { cuenta: string }
+    if (!subida.cuentas_posibles.includes(cuenta)) {
+      return errorApi(422, 'validacion', 'La cuenta no es válida para este archivo.', {
+        campos: { cuenta: 'No es una de las cuentas posibles.' },
+      })
+    }
+    const actualizada: Subida = {
+      ...subida,
+      estado: 'listo_para_revisar',
+      cuenta,
+      cuentas_posibles: [],
+      periodo: { desde: '2026-12-01', hasta: '2026-12-19' },
+    }
+    subidasPorUsuario[usuario] = subidasDe(usuario).map((s) => (s === subida ? actualizada : s))
+    return HttpResponse.json(actualizada)
+  }),
+]
