@@ -52,6 +52,11 @@ export function FilaSubida({ subida, nombreCuenta }: Props) {
       </td>
       <td>
         <span className={estado === 'rechazado' ? 'error' : undefined}>{ESTADOS[estado]}</span>
+        {estado === 'listo_para_revisar' && subida.resultado && (
+          <small className="error">
+            La última carga no se completó. Entrá a Revisar para reintentar.
+          </small>
+        )}
         {subida.motivo_rechazo && <small>{subida.motivo_rechazo.mensaje}</small>}
       </td>
       <td>

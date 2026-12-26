@@ -139,3 +139,20 @@ th small {
 .atenuada > * {
   color: var(--texto-suave);
 }
+
+.principal {
+  font-weight: 600;
+  color: var(--fondo);
+  background: var(--acento);
+  border-color: var(--acento);
+}
+
+.principal:hover:enabled {
+  background: var(--texto);
+}
+
+.principal:disabled {
+  color: var(--texto-suave);
+  background: var(--superficie);
+  border-color: var(--borde-control);
+}

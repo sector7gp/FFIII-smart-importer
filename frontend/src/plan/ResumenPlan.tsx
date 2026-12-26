@@ -11,7 +11,7 @@ export function ResumenPlan({ resumen }: { resumen: Resumen }) {
       <Dato nombre="Transferencias">{resumen.transferencias}</Dato>
       <Dato nombre="Sin categoría">{resumen.sin_categoria}</Dato>
       {resumen.totales.map(({ moneda, entradas, salidas }) => (
-        <Dato key={moneda} nombre={`A cargar en ${moneda}`}>
+        <Dato key={moneda} nombre={`Nuevos en ${moneda}`}>
           <div>
             Entradas <Importe importe={entradas} moneda={moneda} />
           </div>
