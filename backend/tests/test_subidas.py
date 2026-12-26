@@ -343,11 +343,14 @@ def test_nadie_ve_ni_toca_las_subidas_de_otro(cliente):
         dos.get(ruta),
         dos.delete(ruta),
         dos.post(f"{ruta}/cuenta", json={"cuenta": "mp"}),
+        dos.get(f"{ruta}/plan"),
+        dos.patch(f"{ruta}/movimientos/m_1", json={"excluido": True}),
+        dos.post(f"{ruta}/cargar"),
         dos.get("/api/subidas/s_nada"),
     ]
-    assert [error(r) for r in pedidos] == [(404, "no_encontrado")] * 4
+    assert [error(r) for r in pedidos] == [(404, "no_encontrado")] * 7
     # ajena e inexistente responden lo mismo
-    assert pedidos[0].json() == pedidos[3].json()
+    assert pedidos[0].json() == pedidos[-1].json()
     assert uno.get(ruta).json() == s
     # el mismo archivo, subido por otro, no revela la subida anterior
     assert subir_uno(dos, pdf("mp_mastercard_pdf"))["subida_anterior"] is None

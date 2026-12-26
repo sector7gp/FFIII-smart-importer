@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from ff3imp.bd import conexion
 
-_ESQUEMA = """
+ESQUEMA = """
 CREATE TABLE IF NOT EXISTS lotes (
     id        TEXT PRIMARY KEY,
     usuario   TEXT NOT NULL,
@@ -44,7 +44,7 @@ class Registro:
     def abrir_lote(self, usuario: str, cuenta: str, archivo: str, ahora: datetime) -> str:
         """Registra un lote vacío y devuelve su id, por ejemplo 2026-12-26T14-05-lote-001."""
         prefijo = f"{ahora:%Y-%m-%dT%H-%M}-lote-"
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             (previos,) = con.execute(
                 "SELECT COUNT(*) FROM lotes WHERE substr(id, 1, ?) = ?", (len(prefijo), prefijo)
             ).fetchone()
@@ -56,7 +56,7 @@ class Registro:
         return lote_id
 
     def agregar(self, lote_id: str, ff3_id: str, external_id: str) -> None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             con.execute(
                 "INSERT INTO lote_transacciones (lote_id, ff3_id, external_id) VALUES (?, ?, ?)",
                 (lote_id, ff3_id, external_id),
@@ -64,7 +64,7 @@ class Registro:
 
     def lote(self, lote_id: str, usuario: str) -> Lote | None:
         """El lote, solo si es de ese usuario."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT * FROM lotes WHERE id = ? AND usuario = ?", (lote_id, usuario)
             ).fetchone()
@@ -81,12 +81,12 @@ class Registro:
         )
 
     def marcar_borrada(self, lote_id: str, ff3_id: str) -> None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             con.execute(
                 "UPDATE lote_transacciones SET borrada = 1 WHERE lote_id = ? AND ff3_id = ?",
                 (lote_id, ff3_id),
             )
 
     def marcar_revertido(self, lote_id: str, ahora: datetime) -> None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             con.execute("UPDATE lotes SET revertido = ? WHERE id = ?", (ahora.isoformat(), lote_id))

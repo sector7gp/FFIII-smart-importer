@@ -1,35 +1,65 @@
 """Operaciones del importador. La CLI y la API solo llaman a estas funciones."""
 
 import hashlib
+import logging
 import secrets
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from threading import Lock
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import BaseModel
 
 from ff3imp import lectores
+from ff3imp.bd import ErrorRegistro
 from ff3imp.bootstrap import Propuesta, proponer
+from ff3imp.cache import CacheCategorias
 from ff3imp.carga import ETIQUETA, etiqueta_de, transaccion
 from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
 from ff3imp.deteccion import contradice, detectar
-from ff3imp.ff3 import CategoriaFF3, ClienteFF3, CuentaFF3, ErrorFF3, NoExisteFF3, RechazoFF3
+from ff3imp.ff3 import (
+    CategoriaFF3,
+    ClienteFF3,
+    CuentaFF3,
+    ErrorFF3,
+    NoExisteFF3,
+    RechazoFF3,
+    TransaccionFF3,
+)
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido, leer_pdf
 from ff3imp.lectores.base import FaltaPdftotext
 from ff3imp.modelo import LotePorFuente, Moneda, Movimiento
 from ff3imp.normalizar import ErrorSaldo, controlar_saldo
-from ff3imp.plan import Fila, Plan, armar_plan, rango
+from ff3imp.plan import AJUSTE, Plan, armar_plan, rango, verificar_contrapartes
 from ff3imp.registro import Lote, Registro
+from ff3imp.revision import (
+    POSIBLE_TRANSFERENCIA,
+    DatosInvalidos,
+    con_ajuste,
+    corregir,
+    filas_de,
+    recontrolar,
+)
 from ff3imp.subidas import (
     ControlSubida,
-    Estado,
+    ErrorMovimiento,
+    EstadoInvalido,
+    FilaSubida,
     MotivoRechazo,
     PeriodoSubida,
+    Resultado,
+    Resumen,
     Subida,
+    SubidaNoExiste,
     Subidas,
 )
+
+_log = logging.getLogger(__name__)
+# Una carga por vez: si el mismo archivo se subió dos veces, la segunda ve lo que creó la primera.
+_CARGA = Lock()
 
 
 class CuentaUsuario(BaseModel):
@@ -65,24 +95,10 @@ class ResultadoRollback(BaseModel):
     revertido: bool
 
 
-class SubidaNoExiste(Exception):
-    """No existe o es de otro usuario: hacia afuera es lo mismo."""
-
-
-class EstadoInvalido(Exception):
-    def __init__(self, estado: Estado) -> None:
-        self.estado = estado
-        super().__init__(f"La subida está en estado {estado}.")
-
-
 class CuentaNoCoincide(Exception):
     def __init__(self, cuenta: str) -> None:
         self.cuenta = cuenta
         super().__init__("El archivo no corresponde a la cuenta elegida.")
-
-
-class CuentaNoPosible(Exception):
-    """No es una de las cuentas que se ofrecieron."""
 
 
 def _cliente(config: Config, usuario: str, transporte: httpx.BaseTransport | None) -> ClienteFF3:
@@ -148,24 +164,39 @@ def preparar_plan(
         datos = config.usuarios[usuario]
         lote = leer_pdf(archivo, anio)
         clave = _elegir_cuenta(datos, lote.fuente, cuenta)
-        ff3_id = datos.cuentas[clave].ff3_id
-        if ff3_id is None:
-            raise ErrorConfig(f"Falta el ff3_id de {clave} en cuentas.yaml.")
-        reglas = config.reglas.get(usuario, [])
-        if reglas:
-            validar_reglas(reglas, {c.nombre for c in ff3.categorias()})
-        plan = armar_plan(
-            lote,
-            usuario,
-            clave,
-            datos,
-            existentes=ff3.transacciones(ff3_id, *rango(lote)),
-            ids_importados=ff3.external_ids(ETIQUETA),
-        )
-    filas = [
-        Fila(movimiento=categorizar(f.movimiento, reglas), estado=f.estado) for f in plan.filas
-    ]
+        plan = _comparar(config, usuario, clave, lote, ff3)
+    verificar_contrapartes(plan)
+    return plan
+
+
+def _comparar(
+    config: Config, usuario: str, clave: str, lote: LotePorFuente, ff3: ClienteFF3
+) -> Plan:
+    """El plan de un lote ya leído: qué está en Firefly y con qué categoría iría lo demás."""
+    reglas = config.reglas.get(usuario, [])
+    confirmadas = _cache(config).confirmadas(usuario)
+    if reglas or confirmadas:
+        categorias = {c.nombre for c in ff3.categorias()}
+        validar_reglas(reglas, categorias)
+        # Una categoría recordada que después se borró de Firefly no se usa.
+        confirmadas = {k: c for k, c in confirmadas.items() if c in categorias}
+    existentes, ids = _en_firefly(config, usuario, clave, lote, ff3)
+    plan = armar_plan(lote, usuario, clave, config.usuarios[usuario], existentes, ids)
+    filas = []
+    for f in plan.filas:
+        m, origen = categorizar(f.movimiento, reglas, confirmadas)
+        filas.append(f.model_copy(update={"movimiento": m, "categoria_origen": origen}))
     return plan.model_copy(update={"filas": filas})
+
+
+def _en_firefly(
+    config: Config, usuario: str, clave: str, lote: LotePorFuente, ff3: ClienteFF3
+) -> tuple[list[TransaccionFF3], set[str]]:
+    """Lo que tiene la cuenta en las fechas del lote, y los ids de todo lo que cargó ff3imp."""
+    ff3_id = config.usuarios[usuario].cuentas[clave].ff3_id
+    if ff3_id is None:
+        raise ErrorConfig(f"Falta el ff3_id de {clave} en cuentas.yaml.")
+    return ff3.transacciones(ff3_id, *rango(lote)), ff3.external_ids(ETIQUETA)
 
 
 def cargar(
@@ -219,6 +250,9 @@ def preparar_rollback(
     lote = _registro(config).lote(lote_id, usuario)
     if lote is None:
         raise ErrorConfig(f"{usuario} no tiene ningún lote '{lote_id}'.")
+    subida = _subidas(config).del_lote(lote_id)
+    if subida and ver_subida(config, usuario, subida).estado == "cargando":
+        raise ErrorConfig("Hay una carga en curso de esa subida: esperá a que termine.")
     with _cliente(config, usuario, transporte) as ff3:
         en_firefly = ff3.ids_con_etiqueta(etiqueta_de(lote_id))
     return PlanRollback(
@@ -251,6 +285,8 @@ def revertir(
             except ErrorFF3 as e:
                 error = str(e)
                 break
+            # Primero la subida: si se corta acá, al repetirlo se vuelve a pasar por las dos.
+            _desmarcar(config, lote, ff3_id)
             registro.marcar_borrada(lote.id, ff3_id)
     revertido = error is None and not sin_tag
     if revertido and lote.revertido is None:
@@ -312,7 +348,7 @@ def asignar_cuenta(config: Config, usuario: str, id_: str, cuenta: str) -> Subid
         raise EstadoInvalido(subida.estado)
     datos = config.usuarios[usuario].cuentas.get(cuenta)
     if cuenta not in subida.cuentas_posibles or datos is None:
-        raise CuentaNoPosible
+        raise DatosInvalidos("cuenta", "Elegí una de las cuentas posibles.")
     lote = _subidas(config).lote(usuario, id_)
     assert lote is not None  # se guarda siempre que el archivo se pudo leer
     if contradice(lote, datos):
@@ -322,6 +358,202 @@ def asignar_cuenta(config: Config, usuario: str, id_: str, cuenta: str) -> Subid
     ):
         raise EstadoInvalido(ver_subida(config, usuario, id_).estado)
     return ver_subida(config, usuario, id_)
+
+
+def ver_plan(
+    config: Config,
+    usuario: str,
+    id_: str,
+    *,
+    transporte: httpx.BaseTransport | None = None,
+) -> tuple[Subida, list[FilaSubida]]:
+    """El plan de una subida: la primera vez compara con Firefly; después, usa el guardado."""
+    repo = _subidas(config)
+    subida = ver_subida(config, usuario, id_)
+    if subida.estado not in ("listo_para_revisar", "cargando", "cargado"):
+        raise EstadoInvalido(subida.estado)
+    if repo.filas(usuario, id_) is None:
+        lote, clave = repo.lote(usuario, id_), subida.cuenta
+        assert lote is not None and clave is not None
+        with _cliente(config, usuario, transporte) as ff3:
+            filas = filas_de(_comparar(config, usuario, clave, lote, ff3))
+        with repo.edicion(usuario, id_) as e:
+            if e.filas is None:  # otro pedido pudo guardarlo mientras tanto
+                e.filas = filas
+    return ver_subida(config, usuario, id_), repo.filas(usuario, id_) or []
+
+
+def corregir_movimiento(
+    config: Config,
+    usuario: str,
+    id_: str,
+    movimiento_id: str,
+    cambios: dict[str, Any],
+    *,
+    transporte: httpx.BaseTransport | None = None,
+) -> tuple[FilaSubida, Resumen]:
+    """Cambia un movimiento del plan. Una categoría elegida se recuerda para ese comercio."""
+    repo, datos = _subidas(config), config.usuarios[usuario]
+    lote = repo.lote(usuario, id_)
+    categoria = cambios.get("categoria")
+
+    def aplicar(filas: list[FilaSubida], i: int, clave: str) -> list[FilaSubida]:
+        assert lote is not None
+        filas = [*filas]
+        filas[i] = corregir(filas[i], cambios, clave, datos.cuentas)
+        return con_ajuste(filas, lote, usuario, clave, datos.cuentas[clave])
+
+    # Dos vueltas: la primera descarta lo inválido antes de preguntarle a Firefly.
+    for guardar in (False, True):
+        with repo.edicion(usuario, id_) as e:
+            if e.subida.estado != "listo_para_revisar":
+                raise EstadoInvalido(e.subida.estado)
+            i = e.fila(movimiento_id)
+            assert e.filas is not None and e.subida.cuenta is not None
+            filas = aplicar(e.filas, i, e.subida.cuenta)
+            if guardar:
+                e.filas = filas
+        if not guardar and categoria is not None:
+            with _cliente(config, usuario, transporte) as ff3:
+                if categoria not in {c.nombre for c in ff3.categorias()}:
+                    raise DatosInvalidos(
+                        "categoria",
+                        f"No existe la categoría «{categoria}».",
+                        "La categoría no existe en Firefly.",
+                    )
+    if categoria is not None:
+        _cache(config).confirmar(usuario, filas[i].movimiento.descripcion, categoria, _ahora())
+    resumen = ver_subida(config, usuario, id_).resumen
+    assert resumen is not None
+    return filas[i], resumen
+
+
+def iniciar_carga(config: Config, usuario: str, id_: str) -> Subida:
+    """Pasa la subida a `cargando`. Después hay que llamar a `ejecutar_carga`."""
+    with _subidas(config).edicion(usuario, id_) as e:
+        if e.subida.estado != "listo_para_revisar" or e.filas is None:
+            raise EstadoInvalido(e.subida.estado)
+        e.subida = e.subida.model_copy(update={"estado": "cargando"})
+    return ver_subida(config, usuario, id_)
+
+
+def ejecutar_carga(
+    config: Config,
+    usuario: str,
+    id_: str,
+    *,
+    transporte: httpx.BaseTransport | None = None,
+) -> None:
+    """Carga lo pendiente de una subida en `cargando`. No lanza: deja el error en el resultado."""
+    errores: list[ErrorMovimiento] = []
+    general = None
+    with _CARGA:
+        try:
+            _cargar_pendientes(config, usuario, id_, errores, transporte)
+        except (ErrorConfig, ErrorFF3, ErrorRegistro) as e:
+            general = str(e)
+        except Exception as e:
+            # Solo el tipo: el mensaje podría tener datos del extracto.
+            _log.error("Error inesperado en una carga: %s", type(e).__name__)
+            general = "Ocurrió un error inesperado."
+        _terminar_carga(config, usuario, id_, errores, general)
+
+
+def recuperar_cargas(config: Config) -> None:
+    """Al arrancar: una carga que quedó a medias porque se cerró el servidor se puede reintentar."""
+    if _base(config).exists():
+        for usuario, id_ in _subidas(config).cargando():
+            mensaje = "La carga se interrumpió porque se reinició el servidor."
+            _terminar_carga(config, usuario, id_, [], mensaje)
+
+
+def _cargar_pendientes(
+    config: Config,
+    usuario: str,
+    id_: str,
+    errores: list[ErrorMovimiento],
+    transporte: httpx.BaseTransport | None,
+) -> None:
+    repo, registro, datos = _subidas(config), _registro(config), config.usuarios[usuario]
+    subida, lote = ver_subida(config, usuario, id_), repo.lote(usuario, id_)
+    clave = subida.cuenta
+    assert lote is not None and clave is not None
+    with _cliente(config, usuario, transporte) as ff3:
+        existentes, ids = _en_firefly(config, usuario, clave, lote, ff3)
+        with repo.edicion(usuario, id_) as e:
+            filas = recontrolar(e.filas or [], existentes, ids)
+            e.filas = filas = con_ajuste(filas, lote, usuario, clave, datos.cuentas[clave])
+
+        lote_id = None
+        for f in (f for f in filas if f.pendiente):
+            m = f.movimiento
+            if POSIBLE_TRANSFERENCIA in m.flags:
+                mensaje = "Falta indicar desde qué cuenta se pagó, o que no es una transferencia."
+                errores.append(ErrorMovimiento(movimiento_id=f.id, mensaje=mensaje))
+                continue
+            if AJUSTE in m.flags and errores:
+                break  # va al final: depende de lo que se termine cargando
+            try:
+                transaccion(m, datos, "")  # un error de configuración no abre un lote
+                if lote_id is None:
+                    lote_id = registro.abrir_lote(usuario, clave, subida.archivo, _ahora())
+                    repo.vincular(id_, lote_id)
+                ff3_id = ff3.crear(transaccion(m, datos, lote_id))
+            except (RechazoFF3, ErrorConfig) as err:
+                errores.append(ErrorMovimiento(movimiento_id=f.id, mensaje=str(err)))
+                continue
+            except ErrorFF3 as err:
+                errores.append(ErrorMovimiento(movimiento_id=f.id, mensaje=str(err)))
+                break
+            registro.agregar(lote_id, ff3_id, m.external_id)
+            with repo.edicion(usuario, id_) as e:
+                assert e.filas is not None
+                i = e.fila(f.id)
+                e.filas[i] = e.filas[i].model_copy(update={"ff3_id": ff3_id})
+
+
+def _terminar_carga(
+    config: Config,
+    usuario: str,
+    id_: str,
+    errores: list[ErrorMovimiento],
+    general: str | None,
+) -> None:
+    with _subidas(config).edicion(usuario, id_) as e:
+        filas = e.filas or []
+        pendientes = [f for f in filas if f.pendiente]
+        if general and filas:
+            # El contrato no tiene errores generales: va en el primero que falta.
+            id_error = (pendientes or filas)[0].id
+            errores = [*errores, ErrorMovimiento(movimiento_id=id_error, mensaje=general)]
+        completa = not pendientes and not errores
+        e.subida = e.subida.model_copy(
+            update={
+                "estado": "cargado" if completa else "listo_para_revisar",
+                # `cargados` y `salteados` los completa la edición al guardar.
+                "resultado": Resultado(
+                    finalizado=_ahora().replace(microsecond=0),
+                    cargados=0,
+                    salteados=0,
+                    errores=errores,
+                ),
+            }
+        )
+
+
+def _desmarcar(config: Config, lote: Lote, ff3_id: str) -> None:
+    """Una transacción que se borró de Firefly vuelve a estar pendiente en su subida."""
+    repo = _subidas(config)
+    id_ = repo.del_lote(lote.id)
+    if id_ is None:
+        return
+    with repo.edicion(lote.usuario, id_) as e:
+        e.filas = [
+            f.model_copy(update={"ff3_id": None}) if f.ff3_id == ff3_id else f
+            for f in e.filas or []
+        ]
+        if e.subida.estado == "cargado":
+            e.subida = e.subida.model_copy(update={"estado": "listo_para_revisar"})
 
 
 def _detectar(
@@ -396,7 +628,15 @@ def _rechazada(subida: Subida, codigo: str, mensaje: str, **cambios: str | None)
 
 
 def _subidas(config: Config) -> Subidas:
-    return Subidas(config.datos / "ff3imp.sqlite")
+    return Subidas(_base(config))
+
+
+def _cache(config: Config) -> CacheCategorias:
+    return CacheCategorias(_base(config))
+
+
+def _base(config: Config) -> Path:
+    return config.datos / "ff3imp.sqlite"
 
 
 def _archivo(config: Config, id_: str) -> Path:
@@ -405,7 +645,7 @@ def _archivo(config: Config, id_: str) -> Path:
 
 
 def _registro(config: Config) -> Registro:
-    return Registro(config.datos / "ff3imp.sqlite")
+    return Registro(_base(config))
 
 
 def _ahora() -> datetime:

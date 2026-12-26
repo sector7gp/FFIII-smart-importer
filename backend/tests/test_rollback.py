@@ -76,7 +76,7 @@ def test_sin_nada_nuevo_no_abre_un_lote(planear, cargar, config):
 
 def test_si_el_registro_no_se_puede_abrir_no_carga_nada(planear, cargar, ff3, config):
     plan = planear()
-    config.datos.write_text("un archivo donde va la carpeta")
+    (config.datos / "ff3imp.sqlite").write_text("esto no es una base de datos")
     with pytest.raises(ErrorRegistro):
         cargar(plan)
     assert ff3.altas == 0

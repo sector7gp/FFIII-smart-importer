@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from ff3imp.api import crear_app
 from ff3imp.api.catalogos import Categorias, Cuentas
 from ff3imp.api.sesion import COOKIE, DatosLogin, UsuarioLogueado
-from ff3imp.api.subidas import CuentaElegida, ListaSubidas
+from ff3imp.api.subidas import (
+    Correccion,
+    CuentaElegida,
+    ListaSubidas,
+    MovimientoCorregido,
+    PlanSubida,
+)
 from ff3imp.config import ErrorConfig, cargar_config
 from ff3imp.subidas import Subida
 
@@ -208,8 +214,7 @@ def test_el_openapi_coincide_con_el_contrato(cliente):
     en_contrato = set(re.findall(r"^\| (\w+) \| \[`([^`]+)`\]", CONTRATO, re.M))
     openapi = cliente().app.openapi()
     en_api = {(m.upper(), r) for r, metodos in openapi["paths"].items() for m in metodos}
-    # Mientras falten endpoints: todo lo que hay tiene que estar en el contrato.
-    assert en_api <= en_contrato
+    assert en_api == en_contrato
     assert f"— v{openapi['info']['version']}\n" in CONTRATO
 
 
@@ -224,12 +229,18 @@ def test_el_openapi_coincide_con_el_contrato(cliente):
         ("GET", "/api/subidas", [ListaSubidas]),
         ("GET", "/api/subidas/{id}", [Subida]),
         ("POST", "/api/subidas/{id}/cuenta", [CuentaElegida, Subida]),
+        ("GET", "/api/subidas/{id}/plan", [PlanSubida]),
+        ("PATCH", "/api/subidas/{id}/movimientos/{mid}", [Correccion, MovimientoCorregido]),
+        ("POST", "/api/subidas/{id}/cargar", [Subida]),
     ],
 )
 def test_los_ejemplos_del_contrato_son_validos(metodo, ruta, modelos):
     ejemplos = map(json.loads, re.findall(r"```json\n(.*?)```", seccion(metodo, ruta), re.S))
     for modelo, ejemplo in zip(modelos, ejemplos, strict=False):
-        assert modelo.model_validate(ejemplo).model_dump(mode="json") == ejemplo
+        leido = modelo.model_validate(ejemplo)
+        # En una corrección, un campo que no se manda es distinto de uno en null.
+        solo_enviados = modelo is Correccion
+        assert leido.model_dump(mode="json", exclude_unset=solo_enviados) == ejemplo
 
 
 def test_el_openapi_declara_los_errores_con_su_forma(cliente):

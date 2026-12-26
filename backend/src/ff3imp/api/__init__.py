@@ -3,6 +3,7 @@
 import httpx
 from fastapi import FastAPI
 
+from ff3imp import servicio
 from ff3imp.api import catalogos, sesion, subidas
 from ff3imp.api.errores import RESPUESTAS_COMUNES, registrar_errores
 from ff3imp.auth import Autenticador
@@ -18,11 +19,12 @@ def crear_app(
         raise ErrorConfig("Falta WEB_SESSION_SECRET en el .env.")
     app = FastAPI(
         title="ff3imp",
-        version="0.2",
+        version="0.3",
         docs_url=None,
         redoc_url=None,
         responses=RESPUESTAS_COMUNES,
     )
+    servicio.recuperar_cargas(config)
     app.state.config = config
     app.state.transporte = transporte
     try:
