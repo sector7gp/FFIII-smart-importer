@@ -20,7 +20,7 @@ from ff3imp.cache import CacheCategorias
 from ff3imp.carga import ETIQUETA, etiqueta_de, transaccion
 from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
-from ff3imp.deteccion import contradice, detectar
+from ff3imp.deteccion import AsignadaPor, compatibles, contradice, detectar
 from ff3imp.ff3 import (
     CategoriaFF3,
     ClienteFF3,
@@ -170,7 +170,7 @@ def preparar_plan(
     with _cliente(config, usuario, transporte) as ff3:
         datos = config.usuarios[usuario]
         lote = leer_archivo(archivo, anio)
-        clave = _elegir_cuenta(datos, lote.fuente, cuenta)
+        clave = _elegir_cuenta(datos, lote, cuenta)
         plan = _comparar(config, usuario, clave, lote, ff3)
     if lote.es_tarjeta:  # en una cuenta, el plan sirve para ver cuáles son
         verificar_contrapartes(plan)
@@ -377,20 +377,24 @@ def descartar_subida(config: Config, usuario: str, id_: str) -> None:
 
 
 def asignar_cuenta(config: Config, usuario: str, id_: str, cuenta: str) -> Subida:
-    subida = ver_subida(config, usuario, id_)
-    if subida.estado != "requiere_cuenta":
-        raise EstadoInvalido(subida.estado)
-    datos = config.usuarios[usuario].cuentas.get(cuenta)
-    if cuenta not in subida.cuentas_posibles or datos is None:
-        raise DatosInvalidos("cuenta", "Elegí una de las cuentas posibles.")
-    lote = _subidas(config).lote(usuario, id_)
-    assert lote is not None  # se guarda siempre que el archivo se pudo leer
-    if contradice(lote, datos):
-        raise CuentaNoCoincide(cuenta)
-    if not _subidas(config).actualizar(
-        usuario, _con_cuenta(subida, lote, cuenta), desde="requiere_cuenta"
-    ):
-        raise EstadoInvalido(ver_subida(config, usuario, id_).estado)
+    """Asigna la cuenta, o la cambia si todavía no se cargó nada. Cambiarla descarta el plan."""
+    repo, datos = _subidas(config), config.usuarios[usuario]
+    lote = repo.lote(usuario, id_)
+    with repo.edicion(usuario, id_) as e:
+        ya_cargo = any(f.cargado for f in e.filas or [])
+        if e.subida.estado not in ("requiere_cuenta", "listo_para_revisar") or ya_cargo:
+            raise EstadoInvalido(e.subida.estado)
+        if cuenta not in e.subida.cuentas_posibles or cuenta not in datos.cuentas:
+            raise DatosInvalidos("cuenta", "Elegí una de las cuentas posibles.")
+        assert lote is not None  # se guarda siempre que el archivo se pudo leer
+        if contradice(lote, datos.cuentas[cuenta]):
+            raise CuentaNoCoincide(cuenta)
+        if cuenta == e.subida.cuenta:
+            e.subida = e.subida.model_copy(update={"cuenta_asignada_por": "usuario"})
+        else:
+            subida = _con_cuenta(e.subida, lote, cuenta, "usuario", compatibles(lote, datos))
+            e.subida = subida.model_copy(update={"resumen": None, "resultado": None})
+            e.filas = None
     return ver_subida(config, usuario, id_)
 
 
@@ -406,15 +410,17 @@ def ver_plan(
     subida = ver_subida(config, usuario, id_)
     if subida.estado not in ("listo_para_revisar", "cargando", "cargado"):
         raise EstadoInvalido(subida.estado)
-    if repo.filas(usuario, id_) is None:
-        lote, clave = repo.lote(usuario, id_), subida.cuenta
-        assert lote is not None and clave is not None
-        with _cliente(config, usuario, transporte) as ff3:
-            filas = filas_de(_comparar(config, usuario, clave, lote, ff3))
-        with repo.edicion(usuario, id_) as e:
-            if e.filas is None:  # otro pedido pudo guardarlo mientras tanto
-                e.filas = filas
-    return ver_subida(config, usuario, id_), repo.filas(usuario, id_) or []
+    if (filas := repo.filas(usuario, id_)) is not None:
+        return subida, filas
+    lote, clave = repo.lote(usuario, id_), subida.cuenta
+    assert lote is not None and clave is not None
+    with _cliente(config, usuario, transporte) as ff3:
+        filas = filas_de(_comparar(config, usuario, clave, lote, ff3))
+    with repo.edicion(usuario, id_) as e:
+        # Mientras tanto, otro pedido pudo guardar el plan o cambiar la cuenta.
+        if e.filas is None and e.subida.cuenta == clave:
+            e.filas = filas
+    return ver_plan(config, usuario, id_, transporte=transporte)
 
 
 def corregir_movimiento(
@@ -617,7 +623,8 @@ def _detectar(
         mensaje = f"Este archivo es de la cuenta {d.ajena} del otro usuario."
         return _rechazada(subida, "cuenta_de_otro_usuario", mensaje), None
     if d.cuenta:
-        return _con_cuenta(subida, lote, d.cuenta), lote
+        opciones = compatibles(lote, config.usuarios[usuario])
+        return _con_cuenta(subida, lote, d.cuenta, d.por, opciones), lote
     if d.posibles:
         cambios = {"estado": "requiere_cuenta", "cuentas_posibles": d.posibles}
         return subida.model_copy(update=cambios), lote
@@ -632,8 +639,17 @@ def _detectar(
     return _rechazada(subida, "sin_cuenta_para_formato", mensaje), None
 
 
-def _con_cuenta(subida: Subida, lote: LotePorFuente, cuenta: str) -> Subida:
-    """La subida ya leída: lista para revisar, o rechazada si el saldo no cierra."""
+def _con_cuenta(
+    subida: Subida,
+    lote: LotePorFuente,
+    cuenta: str,
+    por: AsignadaPor | None,
+    opciones: list[str],
+) -> Subida:
+    """La subida ya leída: lista para revisar, o rechazada si el saldo no cierra.
+
+    `opciones`: las cuentas compatibles. Si hay más de una, se puede cambiar.
+    """
     controles = controlar_saldo(lote)
     if lote.periodo:
         desde = lote.periodo.cierre_anterior + timedelta(days=1)
@@ -645,7 +661,8 @@ def _con_cuenta(subida: Subida, lote: LotePorFuente, cuenta: str) -> Subida:
         update={
             "estado": "listo_para_revisar",
             "cuenta": cuenta,
-            "cuentas_posibles": [],
+            "cuenta_asignada_por": por,
+            "cuentas_posibles": opciones if len(opciones) > 1 else [],
             "periodo": periodo,
             "control_saldo": [
                 ControlSubida(**c.model_dump(), diferencia=c.diferencia, cierra=c.cierra)
@@ -689,12 +706,15 @@ def _ahora() -> datetime:
     return datetime.now(ZoneInfo("America/Argentina/Buenos_Aires"))
 
 
-def _elegir_cuenta(usuario: Usuario, formato: str, pedida: str | None) -> str:
-    posibles = [clave for clave, c in usuario.cuentas.items() if formato in c.formato]
+def _elegir_cuenta(usuario: Usuario, lote: LotePorFuente, pedida: str | None) -> str:
+    formato = lote.fuente
     if pedida is not None:
-        if pedida not in posibles:
+        if pedida not in usuario.cuentas or formato not in usuario.cuentas[pedida].formato:
             raise ErrorConfig(f"La cuenta '{pedida}' no existe o no acepta el formato {formato}.")
         return pedida
+    # Si ninguna es compatible, el plan explica el motivo.
+    aceptan = [clave for clave, c in usuario.cuentas.items() if formato in c.formato]
+    posibles = compatibles(lote, usuario) or aceptan
     if len(posibles) != 1:
         cuales = ", ".join(posibles) or "ninguna"
         raise ErrorConfig(f"Elegí la cuenta con --cuenta. Aceptan {formato}: {cuales}.")

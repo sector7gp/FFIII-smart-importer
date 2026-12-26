@@ -13,6 +13,7 @@ from pydantic import AfterValidator, BaseModel, TypeAdapter
 
 from ff3imp.bd import conexion
 from ff3imp.categorizar import SIN_CATEGORIA, Origen
+from ff3imp.deteccion import AsignadaPor
 from ff3imp.modelo import LotePorFuente, Moneda, Movimiento
 from ff3imp.plan import AJUSTE
 from ff3imp.registro import ESQUEMA as _ESQUEMA_LOTES
@@ -136,6 +137,7 @@ class Subida(BaseModel):
     motivo_rechazo: MotivoRechazo | None = None
     formato: str | None = None
     cuenta: str | None = None
+    cuenta_asignada_por: AsignadaPor | None = None
     cuentas_posibles: list[str] = []
     periodo: PeriodoSubida | None = None
     control_saldo: list[ControlSubida] | None = None
@@ -271,16 +273,6 @@ class Subidas:
             return None
         return LotePorFuente.model_validate_json(fila["lote"])
 
-    def actualizar(self, usuario: str, subida: Subida, desde: Estado) -> bool:
-        """Guarda los cambios solo si todavía está en el estado `desde`."""
-        with conexion(self._ruta, _ESQUEMA) as con:
-            r = con.execute(
-                "UPDATE subidas SET estado = ?, datos = ?"
-                " WHERE usuario = ? AND id = ? AND estado = ?",
-                (subida.estado, _datos(subida), usuario, subida.id, desde),
-            )
-            return r.rowcount == 1
-
     def filas(self, usuario: str, id_: str) -> list[FilaSubida] | None:
         """El plan guardado, o None si todavía no se pidió."""
         with conexion(self._ruta, _ESQUEMA) as con:
@@ -324,6 +316,8 @@ class Subidas:
                     "INSERT OR REPLACE INTO planes VALUES (?, ?)",
                     (id_, _FILAS.dump_json(e.filas).decode()),
                 )
+            else:
+                con.execute("DELETE FROM planes WHERE subida_id = ?", (id_,))
             con.execute(
                 "UPDATE subidas SET estado = ?, datos = ? WHERE id = ?",
                 (e.subida.estado, _datos(e.subida), id_),
@@ -370,6 +364,11 @@ def _subida(
 ) -> Subida:
     subida = Subida.model_validate_json(datos)
     cambios: dict[str, object] = {"subida_anterior": anterior}
+    ya_cargo = subida.resultado is not None and subida.resultado.cargados > 0
+    se_puede_elegir = subida.estado in ("requiere_cuenta", "listo_para_revisar") and not ya_cargo
+    if lotes is not None and not se_puede_elegir:
+        # Solo al mostrarla. Guardadas quedan: vuelven a servir si se revierte la carga.
+        cambios["cuentas_posibles"] = []
     if subida.resultado and lotes:
         cambios["resultado"] = subida.resultado.model_copy(
             update={"lotes": lotes.get(subida.id, [])}

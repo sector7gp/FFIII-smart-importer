@@ -106,35 +106,50 @@ def test_se_asigna_sola_por_la_tarjeta(cliente, usuario, formato, cuenta, desde,
     s = subir_uno(cliente(usuario), pdf(formato))
     assert (s["estado"], s["formato"], s["cuenta"]) == ("listo_para_revisar", formato, cuenta)
     assert (s["motivo_rechazo"], s["cuentas_posibles"], s["resumen"]) == (None, [], None)
+    assert s["cuenta_asignada_por"] == "identificador"
     assert all(c["cierra"] and c["diferencia"] == "0.00" for c in s["control_saldo"])
     if desde:
         assert s["periodo"] == {"desde": desde, "hasta": hasta}
 
 
-def test_sin_identificadores_se_elige_la_cuenta(cliente):
-    c = cliente()
+OTRA_MP = "      mp2: { ff3_id: 8, moneda: ARS, formato: mp_mastercard_pdf }\n  usuario2:"
+DOS_MP = CUENTAS.replace("  usuario2:", OTRA_MP, 1)
+
+
+def test_con_una_sola_cuenta_posible_se_asigna_por_formato(cliente):
+    s = subir_uno(cliente(), pdf("mp_mastercard_pdf"), "2026-01.pdf")
+    assert (s["estado"], s["cuenta"]) == ("listo_para_revisar", "mp")
+    assert (s["cuenta_asignada_por"], s["cuentas_posibles"]) == ("formato", [])
+    assert s["periodo"] == {"desde": "2025-12-28", "hasta": "2026-01-27"}
+
+
+def test_con_dos_cuentas_posibles_se_elige(cliente):
+    c = cliente(cuentas=DOS_MP)
     s = subir_uno(c, pdf("mp_mastercard_pdf"), "2026-01.pdf")
-    assert (s["estado"], s["cuenta"], s["cuentas_posibles"]) == ("requiere_cuenta", None, ["mp"])
+    assert (s["estado"], s["cuenta"]) == ("requiere_cuenta", None)
+    assert (s["cuenta_asignada_por"], s["cuentas_posibles"]) == (None, ["mp", "mp2"])
     assert (s["periodo"], s["control_saldo"]) == (None, None)
 
     ruta = f"/api/subidas/{s['id']}/cuenta"
-    r = c.post(ruta, json={"cuenta": "visa"})
-    assert error(r) == (422, "validacion")
+    assert error(c.post(ruta, json={"cuenta": "visa"})) == (422, "validacion")
     r = c.post(ruta, json={"cuenta": "mp"})
     assert r.status_code == 200
     assert (r.json()["estado"], r.json()["cuenta"]) == ("listo_para_revisar", "mp")
-    assert r.json()["periodo"] == {"desde": "2025-12-28", "hasta": "2026-01-27"}
+    assert r.json()["cuenta_asignada_por"] == "usuario"
+    assert r.json()["cuentas_posibles"] == ["mp", "mp2"]
     assert c.get(f"/api/subidas/{s['id']}").json() == r.json()
-    r = c.post(ruta, json={"cuenta": "mp"})
-    assert error(r) == (409, "estado_invalido")
-    assert r.json()["error"]["detalle"] == {"estado": "listo_para_revisar"}
+
+    # todavía se puede cambiar
+    r = c.post(ruta, json={"cuenta": "mp2"})
+    assert (r.status_code, r.json()["cuenta"]) == (200, "mp2")
+    assert error(c.post(ruta, json={"cuenta": "visa"})) == (422, "validacion")
 
 
 def test_se_asigna_por_un_identificador_con_otro_formato(cliente):
     c = cliente(cuentas=con_mp(identificadores='["20000000001"]'))
     contenido = pdf("mp_mastercard_pdf", ("¡Hola, Titular!", "Titular CUIT 20-00000000-1"))
     s = subir_uno(c, contenido, "2026-01.pdf")
-    assert (s["estado"], s["cuenta"]) == ("listo_para_revisar", "mp")
+    assert (s["cuenta"], s["cuenta_asignada_por"]) == ("mp", "identificador")
 
 
 @pytest.mark.parametrize(
@@ -196,7 +211,9 @@ def test_sin_cuenta_para_el_formato(cliente):
 
 
 def test_la_cuenta_elegida_contradice_el_archivo(cliente):
+    otra = "      visa2: { ff3_id: 8, moneda: ARS, formato: visa_galicia_v2 }\n  usuario2:"
     sin_tarjeta = CUENTAS.replace('        tarjetas: ["1111"]\n', "")
+    sin_tarjeta = sin_tarjeta.replace("  usuario2:", otra, 1)
     s = subir_uno(cliente(cuentas=sin_tarjeta), pdf("visa_galicia_v2"))
     assert s["estado"] == "requiere_cuenta"
     # después se completa cuentas.yaml con otra tarjeta
@@ -326,9 +343,8 @@ def test_no_se_descarta_lo_que_ya_cargo_algo(cliente, raiz, cambios):
 
     c = cliente()
     s = subir_uno(c, pdf("visa_galicia_v2"))
-    Subidas(raiz / "data/ff3imp.sqlite").actualizar(
-        "usuario1", Subida.model_validate(s | cambios), desde="listo_para_revisar"
-    )
+    with Subidas(raiz / "data/ff3imp.sqlite").edicion("usuario1", s["id"]) as e:
+        e.subida = Subida.model_validate(s | cambios)
     assert error(c.delete(f"/api/subidas/{s['id']}")) == (409, "estado_invalido")
     assert c.get(f"/api/subidas/{s['id']}").status_code == 200
 
