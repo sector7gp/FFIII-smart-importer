@@ -12,7 +12,7 @@ export function Layout({ usuario }: { usuario: string }) {
   return (
     <>
       <header className={estilos.header}>
-        <span className={estilos.marca}>ff3-importer</span>
+        <span className={estilos.marca}>FF3-SmartImporter</span>
         <nav className={estilos.nav} aria-label={t.menu.principal}>
           <NavLink to="/subir">{t.menu.subir}</NavLink>
           <NavLink to="/historial">{t.menu.historial}</NavLink>

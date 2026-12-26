@@ -22,7 +22,7 @@ export function Login({ onIngresar }: { onIngresar: () => void }) {
   return (
     <main className={estilos.pagina}>
       <form className={estilos.formulario} onSubmit={enviar}>
-        <h1>ff3-importer</h1>
+        <h1>FF3-SmartImporter</h1>
         <label>
           {t.login.usuario}
           <input name="usuario" autoComplete="username" autoCapitalize="none" required autoFocus />
