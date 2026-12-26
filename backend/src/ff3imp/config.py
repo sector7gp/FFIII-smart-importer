@@ -2,11 +2,18 @@
 
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 
 import yaml
 from dotenv import dotenv_values
-from pydantic import BaseModel, BeforeValidator, ConfigDict, SecretStr, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    SecretStr,
+    ValidationError,
+    model_validator,
+)
 
 from ff3imp.modelo import Moneda
 
@@ -39,11 +46,25 @@ class Cuenta(_Modelo):
     # Solo texto: sin comillas, YAML lee 0123 como un número y pierde los ceros.
     tarjetas: list[str] = []
     identificadores: list[str] = []
+    # Tarjetas: cuenta desde la que se paga el resumen, por moneda del pago.
+    pagos_desde: dict[Moneda, str] = {}
 
 
 class Usuario(_Modelo):
     token_env: str
     cuentas: dict[str, Cuenta] = {}
+
+    @model_validator(mode="after")
+    def _pagos_desde_validos(self) -> Self:
+        for clave, cuenta in self.cuentas.items():
+            for moneda, origen in cuenta.pagos_desde.items():
+                if origen == clave or origen not in self.cuentas:
+                    raise ValueError(f"pagos_desde de {clave} no nombra otra cuenta del usuario")
+                if self.cuentas[origen].moneda != moneda:
+                    raise ValueError(
+                        f"pagos_desde de {clave}: la cuenta para {moneda} no es {moneda}"
+                    )
+        return self
 
 
 class _ArchivoCuentas(_Modelo):

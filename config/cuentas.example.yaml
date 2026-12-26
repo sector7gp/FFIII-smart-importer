@@ -5,6 +5,7 @@
 # tarjetas:        últimos 4 dígitos, entre comillas (si no, YAML pierde los ceros).
 # identificadores: datos del archivo que indican de quién es (nro. de cuenta, CUIT, CBU/alias),
 #                  también entre comillas.
+# pagos_desde:     en una tarjeta, cuenta desde la que se paga el resumen, por moneda del pago.
 usuarios:
   usuario1:
     token_env: FF3_TOKEN_USUARIO1
@@ -19,6 +20,7 @@ usuarios:
         formato: [visa_galicia_v1, visa_galicia_v2]
         tarjetas: ["<ult4>"]
         identificadores: ["<nro-cuenta>"]
+        pagos_desde: { ARS: galicia_ca, USD: galicia_ca_usd }
       visa_nacion:
         ff3_id: null
         moneda: ARS

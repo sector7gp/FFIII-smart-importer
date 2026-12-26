@@ -2,25 +2,37 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from decimal import Decimal
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from ff3imp import servicio
-from ff3imp.config import ErrorConfig, cargar_config
+from ff3imp.config import Config, ErrorConfig, cargar_config
 from ff3imp.ff3 import ErrorFF3
+from ff3imp.lectores import ErrorLectura, FormatoDesconocido
+from ff3imp.normalizar import ErrorSaldo
+from ff3imp.plan import Plan
 
 # Sin variables locales en los tracebacks: podrían mostrar un token.
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 OpcionUsuario = Annotated[str, typer.Option("--user", help="Usuario de cuentas.yaml.")]
+Archivo = Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="Resumen en PDF.")]
+OpcionCuenta = Annotated[
+    str | None, typer.Option(help="Clave de la cuenta, si más de una acepta el formato.")
+]
+OpcionAnio = Annotated[
+    int | None, typer.Option(help="Año del cierre, para los resúmenes que no lo traen.")
+]
 
 
 @contextmanager
 def _errores() -> Iterator[None]:
     try:
         yield
-    except (ErrorConfig, ErrorFF3) as e:
+    except (ErrorConfig, ErrorFF3, ErrorLectura, ErrorSaldo, FormatoDesconocido) as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1) from None
 
@@ -49,3 +61,75 @@ def categories(user: OpcionUsuario) -> None:
     with _errores():
         categorias = servicio.listar_categorias(cargar_config(), user)
     _tabla(("ID", "NOMBRE"), [(c.id, c.nombre) for c in categorias])
+
+
+@app.command()
+def plan(
+    archivo: Archivo,
+    user: OpcionUsuario,
+    cuenta: OpcionCuenta = None,
+    anio: OpcionAnio = None,
+    todos: Annotated[bool, typer.Option(help="Muestra también los duplicados.")] = False,
+) -> None:
+    """Muestra qué se cargaría de un resumen. No escribe nada en Firefly."""
+    with _errores():
+        p = servicio.preparar_plan(cargar_config(), user, archivo, cuenta=cuenta, anio=anio)
+    _mostrar_plan(p, todos)
+
+
+@app.command()
+def push(
+    archivo: Archivo,
+    user: OpcionUsuario,
+    cuenta: OpcionCuenta = None,
+    anio: OpcionAnio = None,
+    yes: Annotated[bool, typer.Option("--yes", help="No pide confirmación.")] = False,
+) -> None:
+    """Carga en Firefly los movimientos nuevos de un resumen, después de mostrar el plan."""
+    with _errores():
+        config: Config = cargar_config()
+        p = servicio.preparar_plan(config, user, archivo, cuenta=cuenta, anio=anio)
+        _mostrar_plan(p, todos=False)
+        if not p.nuevos:
+            typer.echo("No hay nada para cargar.")
+            return
+        if not yes:
+            pregunta = f"¿Cargar {len(p.nuevos)} movimientos en {config.ff3_url}?"
+            typer.confirm(pregunta, abort=True)
+        r = servicio.cargar(config, p)
+    typer.echo(f"Cargados: {r.cargados}. Etiqueta de esta carga: {r.etiqueta}")
+    for e in r.errores:
+        m = e.movimiento
+        typer.echo(f"Error en {m.fecha:%d/%m/%Y} {m.descripcion}: {e.mensaje}", err=True)
+    if r.sin_intentar:
+        typer.echo(f"La carga se cortó: faltaron {r.sin_intentar} movimientos.", err=True)
+    if r.errores:
+        raise typer.Exit(1)
+
+
+def _mostrar_plan(p: Plan, todos: bool) -> None:
+    for c in p.controles:
+        typer.echo(f"Saldo {c.moneda}: cierra en {_importe(c.saldo_actual)}")
+    duplicados = len(p.filas) - len(p.nuevos)
+    typer.echo(f"Cuenta {p.cuenta}: {len(p.nuevos)} nuevos, {duplicados} ya están en Firefly")
+    filas = [f for f in p.filas if todos or f.estado == "nuevo"]
+    if filas:
+        _tabla(
+            ("FECHA", "DESCRIPCIÓN", "CUOTA", "IMPORTE", "MONEDA", "TIPO", "ESTADO"),
+            [
+                (
+                    f"{m.fecha:%d/%m/%Y}",
+                    m.descripcion,
+                    m.cuota or "",
+                    _importe(m.importe),
+                    m.moneda,
+                    m.tipo,
+                    estado,
+                )
+                for m, estado in ((f.movimiento, f.estado) for f in filas)
+            ],
+        )
+
+
+def _importe(valor: Decimal) -> str:
+    return f"{valor:,.2f}".translate(str.maketrans(",.", ".,"))
