@@ -28,8 +28,9 @@ async function revisar() {
 
 test('muestra el resumen y los movimientos', async () => {
   await revisar()
-  expect(dato('Nuevos')).toHaveTextContent('4')
+  expect(dato('Nuevos')).toHaveTextContent('6')
   expect(dato('Sin categoría')).toHaveTextContent('1')
+  expect(dato('Nuevos en USD')).toHaveTextContent('Salidas -US$ 6,77')
   expect(dato('Nuevos en ARS')).toHaveTextContent('Entradas $ 350.000,00Salidas -$ 513.684,02')
 
   const osde = await fila('OSDE')
@@ -52,9 +53,26 @@ test('un duplicado no se puede corregir', async () => {
   expect(within(duplicado).queryByRole('button')).not.toBeInTheDocument()
 })
 
+test('el ajuste por dólares no se puede tocar y sigue a los consumos en dólares', async () => {
+  await revisar()
+  const ajuste = await fila('Ajuste consumos en dólar')
+  expect(ajuste).toHaveTextContent('Automático')
+  expect(within(ajuste).queryByRole('combobox')).not.toBeInTheDocument()
+  expect(within(ajuste).queryByRole('button')).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir SERVICIO WEB EJEMPLO' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('row', { name: /Ajuste consumos/ })).not.toBeInTheDocument(),
+  )
+  const incluir = screen.getByRole('button', { name: 'Incluir SERVICIO WEB EJEMPLO' })
+  await waitFor(() => expect(incluir).toBeEnabled())
+  await userEvent.click(incluir)
+  expect(await fila('Ajuste consumos en dólar')).toBeVisible()
+})
+
 test.each([
-  ['Todos', 6],
-  ['Nuevos', 4],
+  ['Todos', 8],
+  ['Nuevos', 6],
   ['Duplicados', 1],
   ['Excluidos', 1],
   ['Sin categoría', 1],

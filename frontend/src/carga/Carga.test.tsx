@@ -35,7 +35,7 @@ test('pide confirmación con lo que se va a cargar, y Cancelar no carga nada', a
   const cargas = espiarCargas()
   await revisar()
   await userEvent.click(await boton('Cargar en Firefly'))
-  const panel = screen.getByRole('region', { name: '¿Cargar 4 movimientos en Firefly?' })
+  const panel = screen.getByRole('region', { name: '¿Cargar 6 movimientos en Firefly?' })
   expect(panel).toHaveTextContent('Van a la cuenta Visa Galicia.')
   expect(panel).toHaveTextContent('Hay 1 sin categoría: se carga igual.')
 
@@ -59,7 +59,7 @@ test('carga, sigue el estado solo y muestra el resultado', async () => {
     { name: 'Cargado en Firefly' },
     { timeout: 4000 },
   )
-  expect(resultado).toHaveTextContent('Cargados: 4.')
+  expect(resultado).toHaveTextContent('Cargados: 6.')
   expect(resultado).toHaveTextContent('Salteados (duplicados y excluidos): 2. Con error: 0.')
   expect(resultado).toHaveTextContent('Último intento: 20/12/2026 10:32')
   expect(screen.queryByRole('button', { name: /argar/ })).not.toBeInTheDocument()
@@ -74,7 +74,7 @@ test('con errores, los detalla y permite reintentar solo lo que falta', async ()
   await consultar()
 
   const resultado = await screen.findByRole('region', { name: 'La carga no se completó' })
-  expect(resultado).toHaveTextContent('Cargados: 3.')
+  expect(resultado).toHaveTextContent('Cargados: 5.')
   expect(within(resultado).getByRole('listitem')).toHaveTextContent(
     '14/12/2026 TIENDA EJEMPLO (-$ 12.500,00): Firefly no respondió.',
   )
@@ -87,7 +87,7 @@ test('con errores, los detalla y permite reintentar solo lo que falta', async ()
   await screen.findByText(/Cargando en Firefly…/)
   await consultar()
   expect(await screen.findByRole('region', { name: 'Cargado en Firefly' })).toHaveTextContent(
-    'Cargados: 4.',
+    'Cargados: 6.',
   )
 })
 
@@ -140,7 +140,7 @@ test('un doble clic no manda dos cargas', async () => {
 
 test('sin movimientos nuevos no ofrece cargar', async () => {
   await revisar()
-  for (const nombre of [/SU PAGO/, /OSDE/, /SUPERMERCADO/, /TIENDA/]) {
+  for (const nombre of [/SU PAGO/, /OSDE/, /SUPERMERCADO/, /TIENDA/, /SERVICIO/]) {
     await userEvent.click(
       screen.getByRole('button', { name: new RegExp(`Excluir ${nombre.source}`) }),
     )

@@ -77,6 +77,14 @@ function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
           diferencia: '0.00',
           cierra: true,
         },
+        {
+          moneda: 'USD',
+          saldo_anterior: '0.00',
+          movimientos: '6.77',
+          saldo_actual: '6.77',
+          diferencia: '0.00',
+          cierra: true,
+        },
       ],
     }
   }
