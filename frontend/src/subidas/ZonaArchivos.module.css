@@ -1,0 +1,40 @@
+.zona {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  background: var(--superficie);
+  border: 2px dashed #868c95;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.zona:hover,
+.zona[data-arrastrando='true'] {
+  border-color: var(--acento);
+}
+
+.zona:has(input:focus-visible) {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.zona:has(input:disabled) {
+  color: var(--texto-suave);
+  cursor: default;
+}
+
+/* Oculto a la vista, pero accesible con teclado y lector de pantalla. */
+.zona input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.zona small {
+  color: var(--texto-suave);
+}

@@ -28,6 +28,11 @@ h1 {
   font-size: 1.5rem;
 }
 
+h2 {
+  margin: 2rem 0 0.75rem;
+  font-size: 1.15rem;
+}
+
 a {
   color: var(--acento);
 }
@@ -47,7 +52,8 @@ button:disabled {
   cursor: default;
 }
 
-input {
+input,
+select {
   padding: 0.4rem 0.6rem;
   font: inherit;
   color: inherit;
@@ -71,4 +77,45 @@ button:hover:enabled {
 
 .aviso {
   padding: 1.5rem;
+}
+
+.tabla {
+  overflow-x: auto;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  color: var(--texto-suave);
+  white-space: nowrap;
+}
+
+tbody tr {
+  border-top: 1px solid var(--borde);
+}
+
+tbody th {
+  min-width: 14rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+td small,
+th small {
+  display: block;
+  font-weight: normal;
 }

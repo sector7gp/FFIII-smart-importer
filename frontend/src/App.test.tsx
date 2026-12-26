@@ -1,24 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { MemoryRouter } from 'react-router'
 import { describe, expect, test } from 'vitest'
-import { App } from './App'
 import { server } from './mocks/server'
-import { iniciarSesionMock, USUARIOS_MOCK } from './mocks/sesion'
-
-function renderizar(ruta = '/') {
-  const queryClient = new QueryClient()
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[ruta]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  return queryClient
-}
+import { cerrarSesionMock, iniciarSesionMock, USUARIOS_MOCK } from './mocks/sesion'
+import { renderizar } from './test/renderizar'
 
 async function ingresar(usuario: string, password: string) {
   await userEvent.type(await screen.findByLabelText('Usuario'), usuario)
@@ -49,7 +35,7 @@ describe('sin sesión', () => {
   })
 
   test('si el login no deja sesión, avisa', async () => {
-    server.use(http.post('/api/auth/login', () => new HttpResponse(null, { status: 204 })))
+    server.use(http.post('/api/auth/login', () => HttpResponse.json({ usuario: 'usuario1' })))
     renderizar()
     await ingresar('usuario1', 'x')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo iniciar la sesión.')
@@ -84,10 +70,19 @@ describe('con sesión', () => {
     iniciarSesionMock('usuario1')
     const queryClient = renderizar()
     const salir = await screen.findByRole('button', { name: 'Salir' })
-    queryClient.setQueryData(['subidas'], ['dato de usuario1'])
+    await waitFor(() => expect(queryClient.getQueryData(['subidas'])).toBeDefined())
     await userEvent.click(salir)
     expect(await screen.findByLabelText('Usuario')).toBeVisible()
     expect(queryClient.getQueryData(['subidas'])).toBeUndefined()
+  })
+
+  test('si la sesión vence, la próxima llamada vuelve al login', async () => {
+    iniciarSesionMock('usuario1')
+    renderizar('/historial')
+    await screen.findByRole('heading', { name: 'Historial' })
+    cerrarSesionMock()
+    await userEvent.click(screen.getByRole('link', { name: 'Subir' }))
+    expect(await screen.findByLabelText('Usuario')).toBeVisible()
   })
 
   test('si Salir falla, avisa y mantiene la sesión', async () => {

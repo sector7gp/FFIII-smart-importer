@@ -3,6 +3,7 @@ import { Layout } from './componentes/Layout'
 import { EnConstruccion } from './paginas/EnConstruccion'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
+import { Subir } from './paginas/Subir'
 import { useSesion } from './sesion/sesion'
 
 export function App() {
@@ -41,7 +42,7 @@ export function App() {
       <Route element={<Layout usuario={sesion.data} />}>
         <Route index element={<Navigate to="/subir" replace />} />
         <Route path="login" element={<Navigate to="/subir" replace />} />
-        <Route path="subir" element={<EnConstruccion titulo="Subir extractos" />} />
+        <Route path="subir" element={<Subir />} />
         <Route path="historial" element={<EnConstruccion titulo="Historial" />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>
