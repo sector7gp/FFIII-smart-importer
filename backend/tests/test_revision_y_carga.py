@@ -46,14 +46,12 @@ def api(abrir):
 class Revision:
     """Una subida vista desde el navegador."""
 
-    def __init__(self, api, contenido=None, cuenta=None):
+    def __init__(self, api, contenido=None):
         self.api = api
         contenido = contenido or pdf("visa_galicia_v1")
         r = api.post("/api/subidas", files=[("archivos", ("2026-01.pdf", contenido))])
         (s,) = r.json()["subidas"]
         self.ruta = f"/api/subidas/{s['id']}"
-        if cuenta:
-            assert api.post(f"{self.ruta}/cuenta", json={"cuenta": cuenta}).status_code == 200
 
     def subida(self):
         return self.api.get(self.ruta).json()
@@ -365,7 +363,7 @@ def test_un_reinicio_a_mitad_de_carga_se_puede_retomar(revision, abrir, config, 
 
 
 def test_un_pago_sin_cuenta_de_origen_no_se_carga_hasta_indicarla(api, ff3):
-    r = Revision(api, pdf("mp_mastercard_pdf"), cuenta="mp")
+    r = Revision(api, pdf("mp_mastercard_pdf"))
     pago = r.fila("Pago del resumen")
     assert (pago["tipo"], pago["flags"]) == ("ingreso", ["posible_transferencia"])
     s = r.cargar()

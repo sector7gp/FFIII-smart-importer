@@ -2,11 +2,14 @@
 
 import re
 from collections.abc import Callable, Mapping
+from typing import Literal
 
 from pydantic import BaseModel
 
 from ff3imp.config import Cuenta, Usuario
 from ff3imp.modelo import LotePorFuente
+
+AsignadaPor = Literal["identificador", "formato", "usuario"]
 
 
 class Deteccion(BaseModel):
@@ -14,6 +17,7 @@ class Deteccion(BaseModel):
     `posibles`; vacía, no hay ninguna."""
 
     cuenta: str | None = None
+    por: AsignadaPor | None = None  # cómo se asignó `cuenta`
     ajena: str | None = None
     posibles: list[str] = []
 
@@ -24,7 +28,8 @@ def detectar(
     """Busca la cuenta entre las que aceptan el formato, de todos los usuarios.
 
     Los últimos 4 de la tarjeta mandan sobre los demás identificadores: un CUIT puede figurar en
-    resúmenes de cuentas distintas.
+    resúmenes de cuentas distintas. Si no coincide nada, y el usuario tiene una sola cuenta
+    compatible, es esa.
     """
     candidatas = [
         (nombre, clave, cuenta)
@@ -45,15 +50,21 @@ def detectar(
         if not propias:
             return Deteccion(ajena=encontradas[0][1])
         if len(encontradas) == 1:
-            return Deteccion(cuenta=propias[0])
+            return Deteccion(cuenta=propias[0], por="identificador")
         return Deteccion(posibles=propias)
-    return Deteccion(
-        posibles=[
-            clave
-            for n, clave, cuenta in candidatas
-            if n == usuario and not contradice(lote, cuenta)
-        ]
-    )
+    posibles = compatibles(lote, usuarios[usuario])
+    if len(posibles) == 1:
+        return Deteccion(cuenta=posibles[0], por="formato")
+    return Deteccion(posibles=posibles)
+
+
+def compatibles(lote: LotePorFuente, usuario: Usuario) -> list[str]:
+    """Cuentas del usuario que aceptan el formato y que el archivo no contradice."""
+    return [
+        clave
+        for clave, cuenta in usuario.cuentas.items()
+        if lote.fuente in cuenta.formato and not contradice(lote, cuenta)
+    ]
 
 
 def contradice(lote: LotePorFuente, cuenta: Cuenta) -> bool:

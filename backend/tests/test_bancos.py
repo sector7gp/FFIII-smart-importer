@@ -8,7 +8,7 @@ import openpyxl
 import pytest
 
 from ff3imp import lectores, servicio
-from ff3imp.config import ErrorConfig
+from ff3imp.config import ErrorConfig, cargar_config
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido, abrir
 from ff3imp.lectores.base import tabla_de_xlsx
 from ff3imp.normalizar import controlar_saldo
@@ -179,12 +179,91 @@ def test_subir_detecta_la_cuenta_y_el_periodo(config):
     assert (s.periodo.desde, s.periodo.hasta) == (date(2026, 12, 10), date(2026, 12, 14))
 
 
-def test_subir_ofrece_solo_cuentas_de_la_misma_moneda(config):
-    s = subir(config, xlsx(titulo="Banco Galicia - Caja Ahorro Dólares"))
-    assert (s.estado, s.cuentas_posibles) == ("requiere_cuenta", ["galicia_usd"])
-    s = subir(config, BNA)
-    assert (s.estado, s.cuentas_posibles) == ("requiere_cuenta", ["bna"])
-    assert servicio.asignar_cuenta(config, "usuario1", s.id, "bna").estado == "listo_para_revisar"
+@pytest.mark.parametrize(("moneda", "cuenta"), [("Pesos", "galicia"), ("Dólares", "galicia_usd")])
+def test_galicia_se_resuelve_por_la_moneda(config, raiz, moneda, cuenta):
+    cuentas = raiz / "config/cuentas.yaml"
+    cuentas.write_text(cuentas.read_text().replace('["7654321"]', "[]"))
+    s = subir(cargar_config(raiz), xlsx(titulo=f"Banco Galicia - Caja Ahorro {moneda}"))
+    assert (s.estado, s.cuenta) == ("listo_para_revisar", cuenta)
+    assert (s.cuenta_asignada_por, s.cuentas_posibles) == ("formato", [])
+
+
+@pytest.fixture
+def dos_galicia(raiz):
+    """Otra cuenta en pesos que acepta el mismo formato."""
+    cuentas = raiz / "config/cuentas.yaml"
+    otra = "      galicia2: { ff3_id: 10, moneda: ARS, formato: galicia_xlsx }\n"
+    cuentas.write_text(cuentas.read_text().rstrip() + "\n" + otra)
+    return cargar_config(raiz)
+
+
+def test_un_identificador_decide_pero_la_cuenta_se_puede_cambiar(config, dos_galicia):
+    s = subir(dos_galicia, xlsx())
+    assert (s.cuenta, s.cuenta_asignada_por) == ("galicia", "identificador")
+    assert s.cuentas_posibles == ["galicia", "galicia2"]  # la de dólares, no
+
+
+def test_cambiar_la_cuenta_arma_otro_plan(config, dos_galicia, ff3):
+    t = {"transporte": ff3.transporte}
+    # en galicia2 ya está cargado a mano
+    ff3.agregar(date="2026-12-10", amount="3500.50", destination_id="10")
+    s = subir(dos_galicia, xlsx())
+    s, filas = servicio.ver_plan(dos_galicia, "usuario1", s.id, **t)
+    assert s.resumen.duplicados == 0
+    servicio.corregir_movimiento(
+        dos_galicia, "usuario1", s.id, filas[0].id, {"excluido": True}, **t
+    )
+
+    # la misma no borra nada
+    s = servicio.asignar_cuenta(dos_galicia, "usuario1", s.id, "galicia")
+    assert (s.cuenta_asignada_por, s.resumen.excluidos) == ("usuario", 1)
+
+    s = servicio.asignar_cuenta(dos_galicia, "usuario1", s.id, "galicia2")
+    assert (s.cuenta, s.resumen) == ("galicia2", None)
+    with pytest.raises(servicio.EstadoInvalido):  # hay que pedir el plan de nuevo
+        servicio.iniciar_carga(dos_galicia, "usuario1", s.id)
+    s, filas = servicio.ver_plan(dos_galicia, "usuario1", s.id, **t)
+    assert (s.resumen.duplicados, s.resumen.excluidos) == (1, 0)
+    assert {f.movimiento.cuenta for f in filas} == {"galicia2"}
+
+
+def test_con_algo_cargado_no_se_cambia_la_cuenta_hasta_revertir(config, dos_galicia, ff3):
+    t = {"transporte": ff3.transporte}
+    s = subir(dos_galicia, xlsx())
+    servicio.ver_plan(dos_galicia, "usuario1", s.id, **t)
+    servicio.iniciar_carga(dos_galicia, "usuario1", s.id)
+    servicio.ejecutar_carga(dos_galicia, "usuario1", s.id, **t)
+    s = servicio.ver_subida(dos_galicia, "usuario1", s.id)
+    # el pago de la tarjeta queda pendiente: falta indicar la otra cuenta
+    assert (s.estado, s.resultado.cargados) == ("listo_para_revisar", 3)
+    assert s.cuentas_posibles == []
+    with pytest.raises(servicio.EstadoInvalido):
+        servicio.asignar_cuenta(dos_galicia, "usuario1", s.id, "galicia2")
+
+    p = servicio.preparar_rollback(dos_galicia, "usuario1", s.resultado.lotes[0].lote_id, **t)
+    servicio.revertir(dos_galicia, p, **t)
+    s = servicio.ver_subida(dos_galicia, "usuario1", s.id)
+    assert s.cuentas_posibles == ["galicia", "galicia2"]
+    s = servicio.asignar_cuenta(dos_galicia, "usuario1", s.id, "galicia2")
+    assert (s.cuenta, s.resultado) == ("galicia2", None)
+
+
+def test_si_la_cuenta_cambia_mientras_se_arma_el_plan_no_se_mezclan(
+    config, dos_galicia, ff3, monkeypatch
+):
+    s = subir(dos_galicia, xlsx())
+    comparar = servicio._comparar
+
+    def cambiar_en_el_medio(*args):
+        plan = comparar(*args)
+        if args[2] == "galicia":
+            servicio.asignar_cuenta(dos_galicia, "usuario1", s.id, "galicia2")
+        return plan
+
+    monkeypatch.setattr(servicio, "_comparar", cambiar_en_el_medio)
+    visto, filas = servicio.ver_plan(dos_galicia, "usuario1", s.id, transporte=ff3.transporte)
+    assert visto.cuenta == "galicia2"
+    assert {f.movimiento.cuenta for f in filas} == {"galicia2"}
 
 
 # Duplicados y transferencias

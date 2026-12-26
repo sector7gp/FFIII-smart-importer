@@ -20,7 +20,7 @@ def crear_app(
         raise ErrorConfig("Falta WEB_SESSION_SECRET en el .env.")
     app = FastAPI(
         title="ff3imp",
-        version="0.3",
+        version="0.4",
         docs_url=None,
         redoc_url=None,
         responses=RESPUESTAS_COMUNES,
