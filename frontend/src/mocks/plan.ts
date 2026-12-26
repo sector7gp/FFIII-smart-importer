@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import type { CambioMovimiento, Categoria, Moneda, Movimiento, Resumen, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
-import { CUENTAS, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
+import { cuentasDe, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
 
 const CATEGORIAS: Categoria[] = [
   { id: '4', nombre: 'Banco' },
@@ -103,9 +103,8 @@ const MOVIMIENTOS: Movimiento[] = [
 ]
 /** Con "pago" en el nombre del archivo, no se sabe desde qué cuenta se pagó `m_1`. */
 function movimientosDe({ archivo, cuenta }: Subida): Movimiento[] {
-  if (cuenta === 'galicia_ca') {
-    return MOVIMIENTOS.map((m) => (m.id === 'm_1' ? { ...m, contraparte: 'mp_cuenta' } : m))
-  }
+  const otra = { galicia_ca: 'mp_cuenta', visa_nacion: 'nacion_ca' }[cuenta ?? '']
+  if (otra) return MOVIMIENTOS.map((m) => (m.id === 'm_1' ? { ...m, contraparte: otra } : m))
   if (!/pago/i.test(archivo)) return MOVIMIENTOS
   return MOVIMIENTOS.map((movimiento) =>
     movimiento.id === 'm_1'
@@ -263,7 +262,7 @@ export const handlersPlan = [
     if (contraparte !== undefined) {
       if (
         contraparte !== null &&
-        (contraparte === subida.cuenta || !CUENTAS.some(({ clave }) => clave === contraparte))
+        (contraparte === subida.cuenta || !cuentasDe(usuario).some(({ clave }) => clave === contraparte))
       ) {
         return errorApi(422, 'validacion', 'La cuenta no es válida.', {
           campos: { contraparte: 'No es otra cuenta del usuario.' },

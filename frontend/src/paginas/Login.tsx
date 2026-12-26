@@ -5,12 +5,13 @@ import { useTextos } from '../i18n/idioma'
 import { useLogin } from '../sesion/sesion'
 import estilos from './Login.module.css'
 
-export function Login() {
+export function Login({ onIngresar }: { onIngresar: () => void }) {
   const t = useTextos()
   const login = useLogin()
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
+    onIngresar()
     const datos = new FormData(evento.currentTarget)
     login.mutate({
       usuario: String(datos.get('usuario')),

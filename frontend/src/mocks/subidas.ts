@@ -3,7 +3,7 @@ import type { Cuenta, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
 
-export const CUENTAS: Cuenta[] = [
+const CUENTAS: Cuenta[] = [
   { clave: 'galicia_ca', nombre: 'Caja de ahorro Galicia', moneda: 'ARS', formatos: ['galicia_xlsx'] },
   {
     clave: 'visa_galicia',
@@ -16,6 +16,16 @@ export const CUENTAS: Cuenta[] = [
   { clave: 'payoneer', nombre: 'Payoneer', moneda: 'USD', formatos: ['payoneer_csv'] },
   { clave: 'fima', nombre: 'Fondo Fima', moneda: 'ARS', formatos: [] },
 ]
+
+// El segundo usuario tiene otras cuentas: así se ve qué pasa con los archivos del otro.
+const CUENTAS_USUARIO2: Cuenta[] = [
+  { clave: 'nacion_ca', nombre: 'Caja de ahorro Nación', moneda: 'ARS', formatos: ['bna_csv'] },
+  { clave: 'visa_nacion', nombre: 'Visa Nación', moneda: 'ARS', formatos: ['visa_nacion'] },
+]
+
+export function cuentasDe(usuario: string): Cuenta[] {
+  return usuario === 'usuario2' ? CUENTAS_USUARIO2 : CUENTAS
+}
 
 const BASE = {
   motivo_rechazo: null,
@@ -124,6 +134,40 @@ function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
   }
 }
 
+function detectarUsuario2(archivo: string): ReturnType<typeof detectar> {
+  if (/nacion.*\.pdf$/i.test(archivo)) {
+    return {
+      estado: 'listo_para_revisar',
+      formato: 'visa_nacion',
+      cuenta: 'visa_nacion',
+      cuenta_asignada_por: 'identificador',
+      periodo: { desde: '2026-11-20', hasta: '2026-12-17' },
+    }
+  }
+  const { formato } = detectar(archivo)
+  if (formato === 'visa_galicia_v2') {
+    return {
+      estado: 'rechazado',
+      formato,
+      motivo_rechazo: {
+        codigo: 'cuenta_de_otro_usuario',
+        mensaje: 'Este archivo es de la cuenta visa_galicia del otro usuario.',
+      },
+    }
+  }
+  if (formato) {
+    return {
+      estado: 'rechazado',
+      formato,
+      motivo_rechazo: {
+        codigo: 'sin_cuenta_para_formato',
+        mensaje: 'No tenés ninguna cuenta que acepte este archivo.',
+      },
+    }
+  }
+  return detectar(archivo)
+}
+
 const CARGADA: Subida = {
   ...BASE,
   id: 's_80',
@@ -184,7 +228,7 @@ export function reiniciarSubidasMock() {
 }
 
 export function subidasDe(usuario: string): Subida[] {
-  return (subidasPorUsuario[usuario] ??= [CARGADA])
+  return (subidasPorUsuario[usuario] ??= usuario === 'usuario2' ? [] : [CARGADA])
 }
 
 export function noEncontrada() {
@@ -200,9 +244,11 @@ export function guardarSubidaMock(usuario: string, subida: Subida) {
 }
 
 export const handlersSubidas = [
-  http.get('/api/cuentas', () =>
-    usuarioMock() === undefined ? sinSesion() : HttpResponse.json({ cuentas: CUENTAS }),
-  ),
+  http.get('/api/cuentas', () => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    return HttpResponse.json({ cuentas: cuentasDe(usuario) })
+  }),
 
   http.get('/api/subidas', () => {
     const usuario = usuarioMock()
@@ -226,7 +272,7 @@ export const handlersSubidas = [
         id: `s_${proximoId++}`,
         archivo: name,
         creada: '2026-12-20T10:15:00-03:00',
-        ...detectar(name),
+        ...(usuario === 'usuario2' ? detectarUsuario2(name) : detectar(name)),
         subida_anterior: anterior
           ? { id: anterior.id, creada: anterior.creada, estado: anterior.estado }
           : null,

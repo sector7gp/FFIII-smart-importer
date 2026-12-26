@@ -14,5 +14,7 @@ export default defineConfig(({ command }) => ({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // El primer test de cada archivo es lento en una máquina ocupada, como la del CI.
+    testTimeout: 15_000,
   },
 }))

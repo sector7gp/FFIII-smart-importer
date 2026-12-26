@@ -38,6 +38,10 @@ export const en: Textos = {
     ingresar: 'Log in',
     ingresando: 'Logging in…',
   },
+  otroUsuario: {
+    aviso: (usuario) => `You are now logged in as ${usuario}: they logged in from another tab.`,
+    seguir: (usuario) => `Continue as ${usuario}`,
+  },
   noEncontrada: { titulo: 'Page not found', volver: 'Go to Upload' },
   subir: {
     titulo: 'Upload statements',
