@@ -1,4 +1,4 @@
-// Provisorio: docs/api.md v0.1 escrito a mano, solo con los endpoints que ya se usan.
+// Provisorio: docs/api.md v0.2 escrito a mano, solo con los endpoints que ya se usan.
 // Tiene la forma que genera openapi-typescript: se reemplaza por el archivo generado
 // cuando el backend publique /openapi.json.
 

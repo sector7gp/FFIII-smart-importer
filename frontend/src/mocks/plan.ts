@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { CambioMovimiento, Categoria, Movimiento, Resumen, Subida } from '../api/esquema'
+import type { CambioMovimiento, Categoria, Moneda, Movimiento, Resumen, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
 import { CUENTAS, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
@@ -81,7 +81,36 @@ const MOVIMIENTOS: Movimiento[] = [
     categoria_origen: 'manual',
     estado: 'excluido',
   },
+  {
+    ...BASE,
+    id: 'm_7',
+    fecha: '2026-12-12',
+    descripcion: 'SERVICIO WEB EJEMPLO',
+    importe: '-6.77',
+    moneda: 'USD',
+    categoria: 'Servicios',
+    categoria_origen: 'regla',
+  },
+  {
+    ...BASE,
+    id: 'm_8',
+    fecha: '2026-12-17',
+    descripcion: 'Ajuste consumos en dólar',
+    importe: '0.01',
+    tipo: 'ingreso',
+    flags: ['ajuste_dolares'],
+  },
 ]
+const AJUSTE = MOVIMIENTOS.at(-1)!
+
+/** Deja el ajuste solo si queda algún consumo en dólares (en el mock hay uno). */
+function recalcularAjuste(movimientos: Movimiento[]): Movimiento[] {
+  const hayDolares = movimientos.some(
+    ({ moneda, estado }) => moneda === 'USD' && estado === 'nuevo',
+  )
+  const sinAjuste = movimientos.filter(({ id }) => id !== AJUSTE.id)
+  return hayDolares ? [...sinAjuste, AJUSTE] : sinAjuste
+}
 
 // Movimientos de cada subida, por id. En memoria, como las subidas.
 let planes: Record<string, Movimiento[]> = {}
@@ -92,26 +121,26 @@ export function reiniciarPlanesMock() {
 
 function resumir(movimientos: Movimiento[]): Resumen {
   const nuevos = movimientos.filter(({ estado }) => estado === 'nuevo')
-  const sumar = (signo: 1 | -1) =>
-    nuevos
+  const delExtracto = nuevos.filter(({ id }) => id !== AJUSTE.id)
+  const comunes = delExtracto.filter(({ tipo }) => tipo !== 'transferencia')
+  const sumar = (moneda: Moneda, signo: 1 | -1) => {
+    const centavos = delExtracto
+      .filter((movimiento) => movimiento.moneda === moneda)
       .map(({ importe }) => Math.round(Number(importe) * 100))
-      .filter((centavos) => Math.sign(centavos) === signo)
-      .reduce((total, centavos) => total + centavos, 0)
-  const comunes = nuevos.filter(({ tipo }) => tipo !== 'transferencia')
+      .filter((importe) => Math.sign(importe) === signo)
+      .reduce((total, importe) => total + importe, 0)
+    return (centavos / 100).toFixed(2)
+  }
   return {
     total: movimientos.length,
     nuevos: nuevos.length,
     duplicados: movimientos.filter(({ estado }) => estado === 'duplicado').length,
     excluidos: movimientos.filter(({ estado }) => estado === 'excluido').length,
-    transferencias: nuevos.length - comunes.length,
+    transferencias: delExtracto.length - comunes.length,
     sin_categoria: comunes.filter(({ categoria }) => categoria === null).length,
-    totales: [
-      {
-        moneda: 'ARS',
-        entradas: (sumar(1) / 100).toFixed(2),
-        salidas: (sumar(-1) / 100).toFixed(2),
-      },
-    ],
+    totales: (['ARS', 'USD'] as const)
+      .filter((moneda) => delExtracto.some((movimiento) => movimiento.moneda === moneda))
+      .map((moneda) => ({ moneda, entradas: sumar(moneda, 1), salidas: sumar(moneda, -1) })),
   }
 }
 
@@ -164,7 +193,7 @@ export const handlersPlan = [
       ...movimiento,
       cargado: yaCargada && movimiento.estado === 'nuevo',
     })))
-    const conResumen = { ...subida, resumen: resumir(movimientos) }
+    const conResumen = yaCargada ? subida : { ...subida, resumen: resumir(movimientos) }
     guardarSubidaMock(usuario, conResumen)
     return HttpResponse.json({ subida: conResumen, movimientos })
   }),
@@ -192,7 +221,8 @@ export const handlersPlan = [
     if (
       subida.estado !== 'listo_para_revisar' ||
       anterior.estado === 'duplicado' ||
-      anterior.cargado
+      anterior.cargado ||
+      anterior.id === AJUSTE.id
     ) {
       return estadoInvalido(subida)
     }
@@ -232,7 +262,9 @@ export const handlersPlan = [
     }
     if (excluido !== undefined) movimiento.estado = excluido ? 'excluido' : 'nuevo'
 
-    const actualizados = movimientos.map((m) => (m === anterior ? movimiento : m))
+    const actualizados = recalcularAjuste(
+      movimientos.map((m) => (m === anterior ? movimiento : m)),
+    )
     planes[subida.id] = actualizados
     const resumen = resumir(actualizados)
     guardarSubidaMock(usuario, { ...subida, resumen })

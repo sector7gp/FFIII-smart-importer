@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { Plan } from '../api/esquema'
 import { Carga } from '../carga/Carga'
+import { AvisoError } from '../componentes/AvisoError'
 import { formatearPeriodo } from '../formato/formato'
 import { FilaMovimiento } from '../plan/FilaMovimiento'
 import { cumpleFiltro, useCategorias, usePlan, type Filtro } from '../plan/plan'
@@ -21,21 +22,23 @@ const FILTROS: [Filtro, string][] = [
 export function Revisar() {
   const { id = '' } = useParams()
   const plan = usePlan(id)
+  const cargado = plan.data?.subida.estado === 'cargado'
 
   return (
     <>
-      <Link to="/subir">Volver a Subir</Link>
-      <h1 className={estilos.titulo}>Revisar movimientos</h1>
+      {cargado ? (
+        <Link to="/historial">Volver al Historial</Link>
+      ) : (
+        <Link to="/subir">Volver a Subir</Link>
+      )}
+      <h1 className={estilos.titulo}>
+        {cargado ? 'Movimientos cargados' : 'Revisar movimientos'}
+      </h1>
       {plan.isPending && (
         <p role="status">Buscando duplicados y categorías. Puede tardar unos segundos…</p>
       )}
       {plan.isError && (
-        <p className="error" role="alert">
-          {plan.error.message}{' '}
-          <button type="button" onClick={() => plan.refetch()}>
-            Reintentar
-          </button>
-        </p>
+        <AvisoError mensaje={plan.error.message} onReintentar={() => plan.refetch()} />
       )}
       {plan.data && <Detalle plan={plan.data} />}
     </>
@@ -63,20 +66,16 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
       {subida.resumen && <ResumenPlan resumen={subida.resumen} />}
       <Carga subida={subida} movimientos={movimientos} nombreCuenta={nombreCuenta} />
       {categorias.isError && (
-        <p className="error" role="alert">
-          No se pudieron leer las categorías: {categorias.error.message}{' '}
-          <button type="button" onClick={() => categorias.refetch()}>
-            Reintentar
-          </button>
-        </p>
+        <AvisoError
+          mensaje={`No se pudieron leer las categorías: ${categorias.error.message}`}
+          onReintentar={() => categorias.refetch()}
+        />
       )}
       {cuentas.isError && (
-        <p className="error" role="alert">
-          No se pudieron leer las cuentas: {cuentas.error.message}{' '}
-          <button type="button" onClick={() => cuentas.refetch()}>
-            Reintentar
-          </button>
-        </p>
+        <AvisoError
+          mensaje={`No se pudieron leer las cuentas: ${cuentas.error.message}`}
+          onReintentar={() => cuentas.refetch()}
+        />
       )}
       <div className={estilos.filtros} role="group" aria-label="Filtrar movimientos">
         {FILTROS.map(([valor, nombre]) => (
@@ -86,7 +85,7 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
             aria-pressed={filtro === valor}
             onClick={() => setFiltro(valor)}
           >
-            {nombre}
+            {valor === 'nuevo' && subida.estado === 'cargado' ? 'Cargados' : nombre}
           </button>
         ))}
       </div>

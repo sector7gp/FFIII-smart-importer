@@ -2,7 +2,7 @@ import type { Categoria, Cuenta, Movimiento } from '../api/esquema'
 import { formatearFecha } from '../formato/formato'
 import { Importe } from '../formato/Importe'
 import { Clasificacion } from './Clasificacion'
-import { useCorregir } from './plan'
+import { esAjuste, useCorregir } from './plan'
 
 const ESTADOS: Record<Movimiento['estado'], string> = {
   nuevo: 'Nuevo',
@@ -26,13 +26,16 @@ export function FilaMovimiento(props: Props) {
   const { subidaId, movimiento, nombreCuenta } = props
   const corregir = useCorregir(subidaId, movimiento.id)
   const { descripcion, estado, cuota } = movimiento
-  const editable = props.editable && estado !== 'duplicado' && !movimiento.cargado
+  const ajuste = esAjuste(movimiento)
+  const editable =
+    props.editable && estado !== 'duplicado' && !movimiento.cargado && !ajuste
 
   return (
     <tr className={estado === 'nuevo' ? undefined : 'atenuada'}>
       <td>{formatearFecha(movimiento.fecha)}</td>
       <th scope="row">
         {descripcion}
+        {ajuste && <small>Automático: compensa los centavos de los consumos en dólares</small>}
         {cuota !== null && <small>Cuota {cuota}</small>}
         {movimiento.flags.includes('posible_transferencia') && (
           <small>Posible transferencia</small>
@@ -42,14 +45,18 @@ export function FilaMovimiento(props: Props) {
         <Importe importe={movimiento.importe} moneda={movimiento.moneda} />
       </td>
       <td>
-        <Clasificacion
-          movimiento={movimiento}
-          editable={editable && estado === 'nuevo'}
-          categorias={props.categorias}
-          contrapartes={props.contrapartes}
-          nombreCuenta={nombreCuenta}
-          corregir={corregir}
-        />
+        {ajuste ? (
+          '—'
+        ) : (
+          <Clasificacion
+            movimiento={movimiento}
+            editable={editable && estado === 'nuevo'}
+            categorias={props.categorias}
+            contrapartes={props.contrapartes}
+            nombreCuenta={nombreCuenta}
+            corregir={corregir}
+          />
+        )}
       </td>
       <td>{movimiento.cargado ? 'Cargado' : ESTADOS[estado]}</td>
       <td>

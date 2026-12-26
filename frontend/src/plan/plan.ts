@@ -42,7 +42,7 @@ export function useCorregir(id: string, mid: string) {
           body: cambio,
         }),
       ),
-    onSuccess: async ({ movimiento, resumen }) => {
+    onSuccess: async ({ movimiento, resumen }, { excluido }) => {
       // Un plan pedido antes de la corrección no puede pisarla.
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(queryKey, (plan) =>
@@ -53,6 +53,10 @@ export function useCorregir(id: string, mid: string) {
               movimientos: plan.movimientos.map((m) => (m.id === movimiento.id ? movimiento : m)),
             },
       )
+      // Excluir o incluir un consumo en dólares cambia el ajuste, que no viene en la respuesta.
+      if (excluido !== undefined && movimiento.moneda === 'USD') {
+        await queryClient.invalidateQueries({ queryKey })
+      }
     },
     // El rechazo puede ser porque el plan cambió en otra pestaña.
     onError: () => queryClient.invalidateQueries({ queryKey }),
@@ -81,12 +85,22 @@ export function useCargar(id: string) {
 
 export type Filtro = 'todos' | Movimiento['estado'] | 'sin_categoria'
 
-/** `sin_categoria` cuenta igual que el resumen: solo nuevos, sin transferencias. */
+/** El movimiento que agrega el back para compensar los centavos de los consumos en dólares. */
+export function esAjuste({ flags }: Movimiento): boolean {
+  return flags.includes('ajuste_dolares')
+}
+
+/** `sin_categoria` cuenta igual que el resumen: solo nuevos, sin transferencias ni ajuste. */
 export function cumpleFiltro(movimiento: Movimiento, filtro: Filtro): boolean {
   if (filtro === 'todos') return true
   if (filtro === 'sin_categoria') {
     const { estado, tipo, categoria } = movimiento
-    return estado === 'nuevo' && tipo !== 'transferencia' && categoria === null
+    return (
+      estado === 'nuevo' &&
+      tipo !== 'transferencia' &&
+      categoria === null &&
+      !esAjuste(movimiento)
+    )
   }
   return movimiento.estado === filtro
 }

@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { Layout } from './componentes/Layout'
-import { EnConstruccion } from './paginas/EnConstruccion'
+import { Historial } from './paginas/Historial'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
 import { Revisar } from './paginas/Revisar'
@@ -45,7 +45,7 @@ export function App() {
         <Route path="login" element={<Navigate to="/subir" replace />} />
         <Route path="subir" element={<Subir />} />
         <Route path="revisar/:id" element={<Revisar />} />
-        <Route path="historial" element={<EnConstruccion titulo="Historial" />} />
+        <Route path="historial" element={<Historial />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>
     </Routes>

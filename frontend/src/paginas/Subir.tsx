@@ -1,3 +1,4 @@
+import { AvisoError } from '../componentes/AvisoError'
 import { FilaSubida } from '../subidas/FilaSubida'
 import { useNombreCuenta, useSubidas } from '../subidas/subidas'
 import { ZonaArchivos } from '../subidas/ZonaArchivos'
@@ -22,12 +23,7 @@ function Pendientes() {
     <>
       {subidas.isPending && <p role="status">Cargando…</p>}
       {subidas.isError && (
-        <p className="error" role="alert">
-          {subidas.error.message}{' '}
-          <button type="button" onClick={() => subidas.refetch()}>
-            Reintentar
-          </button>
-        </p>
+        <AvisoError mensaje={subidas.error.message} onReintentar={() => subidas.refetch()} />
       )}
       {pendientes?.length === 0 && <p>No hay extractos pendientes de cargar.</p>}
       {pendientes !== undefined && pendientes.length > 0 && (
