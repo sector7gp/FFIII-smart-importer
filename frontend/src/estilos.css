@@ -1,0 +1,51 @@
+:root {
+  --fondo: #f7f7f8;
+  --superficie: #ffffff;
+  --texto: #1c1e21;
+  --texto-suave: #565b63;
+  --borde: #d5d8dd;
+  --acento: #1f5fa8;
+
+  color: var(--texto);
+  background: var(--fondo);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+a {
+  color: var(--acento);
+}
+
+button {
+  padding: 0.3rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--fondo);
+}
+
+:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
