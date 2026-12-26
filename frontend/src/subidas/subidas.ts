@@ -1,10 +1,10 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, resolver } from '../api/cliente'
+import { api, ErrorApi, resolver } from '../api/cliente'
 import type { Subida } from '../api/esquema'
 
 const subidasQuery = queryOptions({
   queryKey: ['subidas'],
-  queryFn: async () => (await resolver(api.GET('/api/subidas'))).subidas,
+  queryFn: async () => (await resolver(api.GET('/api/subidas'))).subidas as Subida[],
   refetchInterval: ({ state }) => (state.data?.some(enCurso) ? 2000 : false),
 })
 
@@ -39,19 +39,25 @@ function useMutacionSubidas<Variables>(mutationFn: (variables: Variables) => Pro
   })
 }
 
+// Los límites de docs/api.md: se controlan antes de mandar nada.
+const MAXIMO_ARCHIVOS = 20
+const MAXIMO_BYTES = 20 * 1024 * 1024
+
 export function useSubirArchivos() {
-  return useMutacionSubidas((archivos: File[]) =>
-    resolver(
+  return useMutacionSubidas(async (archivos: File[]) => {
+    if (archivos.length > MAXIMO_ARCHIVOS || archivos.some(({ size }) => size > MAXIMO_BYTES)) {
+      throw new ErrorApi('limite_archivos')
+    }
+    const datos = new FormData()
+    for (const archivo of archivos) datos.append('archivos', archivo)
+    return resolver(
       api.POST('/api/subidas', {
-        body: { archivos },
-        bodySerializer: (body) => {
-          const datos = new FormData()
-          for (const archivo of body.archivos) datos.append('archivos', archivo)
-          return datos
-        },
+        // El OpenAPI describe los archivos como texto: se manda el formulario ya armado.
+        body: { archivos: [] },
+        bodySerializer: () => datos,
       }),
-    ),
-  )
+    )
+  })
 }
 
 export function useAsignarCuenta(id: string) {

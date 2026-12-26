@@ -163,6 +163,7 @@ export const en: Textos = {
   },
   errores: {
     sinConexion: 'Could not connect to the server.',
+    limiteArchivos: 'Nothing was uploaded: the limit is 20 files of 20 MB each.',
     loginSinSesion: 'Could not log in.',
     http: (status) => `The server responded with an error (${status}).`,
   },
@@ -182,7 +183,7 @@ export const en: Textos = {
     formato_desconocido: 'Unrecognized format.',
     archivo_ilegible: 'The format was recognized, but the file could not be read.',
     cuenta_de_otro_usuario: 'This file belongs to an account of the other user.',
-    sin_cuenta_para_formato: 'You have no account that accepts this format.',
+    sin_cuenta_para_formato: 'None of your accounts matches this file.',
     saldo_no_cierra: 'The balance check does not match.',
   },
 }

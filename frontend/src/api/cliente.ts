@@ -8,7 +8,7 @@ export const api = createClient<paths>({
 })
 
 export class ErrorApi extends Error {
-  /** `codigo` de la API o, si no lo mandó ella, `sin_conexion`, `http` o `login_sin_sesion`. */
+  /** `codigo` de la API o, si no lo mandó ella, uno propio del front. */
   readonly codigo: string
   readonly status: number | null
 
