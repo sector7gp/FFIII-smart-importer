@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 
 from ff3imp import servicio
+from ff3imp.categorizar import SIN_CATEGORIA
 from ff3imp.config import Config, ErrorConfig, cargar_config
 from ff3imp.ff3 import ErrorFF3
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido
@@ -112,10 +113,12 @@ def _mostrar_plan(p: Plan, todos: bool) -> None:
         typer.echo(f"Saldo {c.moneda}: cierra en {_importe(c.saldo_actual)}")
     duplicados = len(p.filas) - len(p.nuevos)
     typer.echo(f"Cuenta {p.cuenta}: {len(p.nuevos)} nuevos, {duplicados} ya están en Firefly")
+    if sin_categoria := sum(SIN_CATEGORIA in m.flags for m in p.nuevos):
+        typer.echo(f"Sin categoría: {sin_categoria} de los nuevos")
     filas = [f for f in p.filas if todos or f.estado == "nuevo"]
     if filas:
         _tabla(
-            ("FECHA", "DESCRIPCIÓN", "CUOTA", "IMPORTE", "MONEDA", "TIPO", "ESTADO"),
+            ("FECHA", "DESCRIPCIÓN", "CUOTA", "IMPORTE", "MONEDA", "TIPO", "CATEGORÍA", "ESTADO"),
             [
                 (
                     f"{m.fecha:%d/%m/%Y}",
@@ -124,6 +127,7 @@ def _mostrar_plan(p: Plan, todos: bool) -> None:
                     _importe(m.importe),
                     m.moneda,
                     m.tipo,
+                    m.categoria or "",
                     estado,
                 )
                 for m, estado in ((f.movimiento, f.estado) for f in filas)

@@ -85,6 +85,36 @@ def test_el_ejemplo_del_repo_es_valido(raiz):
     assert set(cargar_config(raiz).usuarios) == {"usuario1", "usuario2"}
 
 
+def escribir_reglas(raiz, texto):
+    (raiz / "config/reglas.yaml").write_text(texto)
+
+
+def test_reglas_opcionales(raiz):
+    assert cargar_config(raiz).reglas == {}
+
+
+def test_carga_reglas(raiz):
+    escribir_reglas(raiz, "usuario1:\n  - { match: '^osde', categoria: Salud }\nusuario2: []\n")
+    (regla,) = cargar_config(raiz).reglas["usuario1"]
+    assert regla.categoria == "Salud"
+    assert regla.coincide("OSDE 000")
+    assert not regla.coincide("PAGO OSDE")
+
+
+@pytest.mark.parametrize(
+    ("texto", "mensaje"),
+    [
+        ("usuario1:\n  - { match: '(', categoria: Salud }", "usuario1.0.match.*regex"),
+        ("usuario1:\n  - { match: 'x' }", "usuario1.0.categoria"),
+        ("otro: []", "usuarios desconocidos: otro"),
+    ],
+)
+def test_reglas_invalidas(raiz, texto, mensaje):
+    escribir_reglas(raiz, texto)
+    with pytest.raises(ErrorConfig, match=mensaje):
+        cargar_config(raiz)
+
+
 @pytest.mark.parametrize("pagos", ["{ ARS: otra }", "{ USD: caja }", "{ ARS: fima }"])
 def test_pagos_desde_invalido(raiz, pagos):
     ruta = raiz / "config/cuentas.yaml"

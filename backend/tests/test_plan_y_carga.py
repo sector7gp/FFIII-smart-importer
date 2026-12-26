@@ -34,9 +34,17 @@ def ff3():
     return FireflyFalso()
 
 
+REGLAS = """
+usuario1:
+  - { match: "^tienda", categoria: Hogar }
+  - { match: "EJEMPLO|PAGO", categoria: Salud }
+"""
+
+
 @pytest.fixture
 def config(raiz):
     (raiz / "config/cuentas.yaml").write_text(CUENTAS)
+    (raiz / "config/reglas.yaml").write_text(REGLAS)
     return cargar_config(raiz)
 
 
@@ -137,7 +145,7 @@ def test_cuerpo_de_cada_tipo_de_movimiento(planear, cargar, ff3):
 
 def test_ajuste_de_centavos(planear, ff3):
     # v1: un consumo y un pago en dólares se compensan solos
-    assert not any(m.flags for m in planear("visa_galicia_v1").nuevos)
+    assert not any("ajuste_dolares" in m.flags for m in planear("visa_galicia_v1").nuevos)
     # MP: un consumo en dólares sin pago en dólares (el pago en pesos ya está en Firefly)
     ff3.agregar(date="2026-01-02", amount="50000.00", source_id="1", destination_id="5")
     ajuste = planear("mp_mastercard_pdf", anio=2026).filas[-1].movimiento
@@ -217,3 +225,32 @@ def test_resumen_de_otra_tarjeta(planear):
 def test_cuenta_que_no_acepta_el_formato(planear):
     with pytest.raises(ErrorConfig, match="'caja'"):
         planear(cuenta="caja")
+
+
+def test_categorias_por_reglas(planear, cargar, ff3):
+    cargar(planear())
+    categorias = {t["description"]: t.get("category_name") for t in ff3.transacciones}
+    # gana la primera regla que coincide, sin distinguir mayúsculas
+    assert categorias["TIENDA EJEMPLO 07/12"] == "Hogar"
+    assert categorias["PEAJE EJEMPLO"] == "Salud"
+    # las transferencias no llevan categoría, aunque una regla coincida
+    assert categorias["SU PAGO EN PESOS"] is None
+    # sin regla
+    assert categorias["IVA RG 4240 21%( 1000,00)"] is None
+
+
+def test_marca_lo_que_queda_sin_categoria(planear):
+    marcados = [m.descripcion for m in planear().nuevos if "sin_categoria" in m.flags]
+    assert marcados == ["DEV.IMP. RG 5617 30%( 33333,33)", "IVA RG 4240 21%( 1000,00)"]
+
+
+def test_el_ajuste_no_se_marca_sin_categoria(planear, ff3):
+    ff3.agregar(date="2026-01-02", amount="50000.00", source_id="1", destination_id="5")
+    ajuste = planear("mp_mastercard_pdf", anio=2026).filas[-1].movimiento
+    assert (ajuste.flags, ajuste.categoria) == (["ajuste_dolares"], None)
+
+
+def test_regla_con_una_categoria_que_no_existe(planear, ff3):
+    ff3.categorias = ["Hogar"]
+    with pytest.raises(ErrorConfig, match="no existen: Salud"):
+        planear()
