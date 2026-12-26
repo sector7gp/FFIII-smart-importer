@@ -5,7 +5,7 @@
   padding: 2rem 1rem;
   text-align: center;
   background: var(--superficie);
-  border: 2px dashed #868c95;
+  border: 2px dashed var(--borde-control);
   border-radius: 6px;
   cursor: pointer;
 }

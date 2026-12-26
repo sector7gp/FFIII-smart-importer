@@ -1,12 +1,15 @@
 :root {
-  --fondo: #f7f7f8;
-  --superficie: #ffffff;
-  --texto: #1c1e21;
-  --texto-suave: #565b63;
-  --borde: #d5d8dd;
-  --acento: #1f5fa8;
-  --error: #b3261e;
+  --fondo: #15171a;
+  --superficie: #1e2125;
+  --texto: #e6e8eb;
+  --texto-suave: #a4abb5;
+  --borde: #363b42;
+  --borde-control: #7b838e;
+  --acento: #7ab4f5;
+  --error: #ff8a80;
 
+  /* Selectores, barras de scroll y autocompletado nativos en oscuro. */
+  color-scheme: dark;
   color: var(--texto);
   background: var(--fondo);
   font-family: system-ui, sans-serif;
@@ -42,7 +45,7 @@ button {
   font: inherit;
   color: inherit;
   background: var(--superficie);
-  border: 1px solid var(--borde);
+  border: 1px solid var(--borde-control);
   border-radius: 4px;
   cursor: pointer;
 }
@@ -58,7 +61,7 @@ select {
   font: inherit;
   color: inherit;
   background: var(--superficie);
-  border: 1px solid #868c95;
+  border: 1px solid var(--borde-control);
   border-radius: 4px;
 }
 
