@@ -1,5 +1,7 @@
+import os
 from pathlib import Path
 
+import bcrypt
 import pytest
 
 CUENTAS = """
@@ -22,8 +24,9 @@ usuarios:
 @pytest.fixture
 def raiz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Carpeta con una configuración válida, aislada del entorno real."""
-    for variable in ("FF3_URL", "FF3_TOKEN_USUARIO1", "FF3_TOKEN_USUARIO2"):
-        monkeypatch.delenv(variable, raising=False)
+    for variable in list(os.environ):
+        if variable.startswith(("FF3_", "WEB_")):
+            monkeypatch.delenv(variable)
     (tmp_path / "config").mkdir()
     (tmp_path / "config/cuentas.yaml").write_text(CUENTAS, "utf-8")
     (tmp_path / ".env").write_text(
@@ -31,3 +34,14 @@ def raiz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "utf-8",
     )
     return tmp_path
+
+
+@pytest.fixture(scope="session")
+def hash_uno() -> str:
+    """Hash de "clave-uno", con el costo mínimo para que los tests sean rápidos."""
+    return bcrypt.hashpw(b"clave-uno", bcrypt.gensalt(4)).decode()
+
+
+@pytest.fixture(scope="session")
+def hash_dos() -> str:
+    return bcrypt.hashpw(b"clave-dos", bcrypt.gensalt(4)).decode()
