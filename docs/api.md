@@ -1,4 +1,4 @@
-# Contrato de la API — v0.2
+# Contrato de la API — v0.3
 
 Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
 
@@ -112,7 +112,7 @@ detectando → requiere_cuenta → listo_para_revisar ⇄ cargando → cargado
 | `cargado` | Todo cargado | Ver plan |
 | `rechazado` | No se puede cargar | Descartar |
 
-Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar`. Una carga con errores vuelve de `cargando` a `listo_para_revisar`.
+Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar`. Una carga con errores vuelve de `cargando` a `listo_para_revisar`, y una subida cuyo [lote](#lote) se deshizo, también.
 
 **`motivo_rechazo.codigo`**
 
@@ -176,6 +176,20 @@ Refleja el total de la subida aunque se haya cargado en varios intentos.
 | `cargados` | Movimientos con `cargado: true` |
 | `salteados` | Duplicados y excluidos |
 | `errores` | Del último intento: lista de `{movimiento_id, mensaje}` |
+| `lotes` | Lista de [Lote](#lote), del más viejo al más nuevo |
+
+### Lote
+
+Cada intento de carga que creó algo en Firefly es un lote. Todo lo que creó lleva el tag `ff3imp:<lote_id>`, así que sirve para encontrarlo en Firefly y para deshacerlo.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `lote_id` | texto | `"2026-12-26T14-05-lote-001"`. Mostrarlo tal cual |
+| `creado` | momento | Cuándo empezó el intento |
+| `cargados` | número | Transacciones que creó. No cambia si después se revierte |
+| `revertido` | momento \| `null` | Cuándo se deshizo, si se deshizo |
+
+Un lote se deshace solo por línea de comandos (`ff3imp rollback`); la API no lo permite. Al deshacerlo, los movimientos borrados de Firefly vuelven a `cargado: false` y la subida, a `listo_para_revisar`: se puede corregir y cargar de nuevo, y eso crea otro lote.
 
 ---
 
@@ -423,12 +437,28 @@ Historial del usuario, de la más nueva a la más vieja, sin paginar. Incluye la
         "finalizado": "2026-10-25T09:41:12-03:00",
         "cargados": 11,
         "salteados": 1,
-        "errores": []
+        "errores": [],
+        "lotes": [
+          {
+            "lote_id": "2026-10-25T09-33-lote-001",
+            "creado": "2026-10-25T09:33:05-03:00",
+            "cargados": 11,
+            "revertido": "2026-10-25T09:38:20-03:00"
+          },
+          {
+            "lote_id": "2026-10-25T09-41-lote-001",
+            "creado": "2026-10-25T09:41:03-03:00",
+            "cargados": 11,
+            "revertido": null
+          }
+        ]
       }
     }
   ]
 }
 ```
+
+El ejemplo se cargó, se deshizo y se volvió a cargar.
 
 ### `GET /api/subidas/{id}`
 
@@ -482,6 +512,14 @@ Historial del usuario, de la más nueva a la más vieja, sin paginar. Incluye la
     "salteados": 2,
     "errores": [
       { "movimiento_id": "m_4", "mensaje": "Firefly no respondió. Volvé a intentar la carga." }
+    ],
+    "lotes": [
+      {
+        "lote_id": "2026-12-20T10-32-lote-001",
+        "creado": "2026-12-20T10:32:31-03:00",
+        "cargados": 5,
+        "revertido": null
+      }
     ]
   }
 }
@@ -851,6 +889,11 @@ Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo
 _Ninguno._
 
 ## Changelog
+
+### v0.3 — 2026-12-26
+
+- `resultado` suma `lotes`: el `lote_id` de cada carga, para mostrarlo en el historial, y si se deshizo.
+- Una subida `cargado` puede volver a `listo_para_revisar` si se deshace su lote. Ningún campo cambia de nombre ni de tipo.
 
 ### v0.2 — 2026-12-26
 
