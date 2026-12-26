@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { CambioMovimiento, Categoria, Movimiento, Resumen } from '../api/esquema'
+import type { CambioMovimiento, Categoria, Movimiento, Resumen, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
 import { CUENTAS, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
@@ -115,6 +115,35 @@ function resumir(movimientos: Movimiento[]): Resumen {
   }
 }
 
+/** Con "error" en el nombre del archivo, el primer intento no carga `m_4`. */
+function terminarCarga(subida: Subida): Subida {
+  const conError = /error/i.test(subida.archivo) && subida.resultado === null
+  const movimientos = (planes[subida.id] ?? []).map((movimiento) => ({
+    ...movimiento,
+    cargado:
+      movimiento.cargado ||
+      (movimiento.estado === 'nuevo' && !(conError && movimiento.id === 'm_4')),
+  }))
+  planes[subida.id] = movimientos
+  const cargados = movimientos.filter(({ cargado }) => cargado).length
+  const errores = movimientos
+    .filter(({ estado, cargado }) => estado === 'nuevo' && !cargado)
+    .map(({ id }) => ({
+      movimiento_id: id,
+      mensaje: 'Firefly no respondió. Volvé a intentar la carga.',
+    }))
+  return {
+    ...subida,
+    estado: errores.length > 0 ? 'listo_para_revisar' : 'cargado',
+    resultado: {
+      finalizado: '2026-12-20T10:32:40-03:00',
+      cargados,
+      salteados: movimientos.filter(({ estado }) => estado !== 'nuevo').length,
+      errores,
+    },
+  }
+}
+
 export const handlersPlan = [
   http.get('/api/categorias', () =>
     usuarioMock() === undefined ? sinSesion() : HttpResponse.json({ categorias: CATEGORIAS }),
@@ -123,18 +152,34 @@ export const handlersPlan = [
   http.get('/api/subidas/:id/plan', ({ params }) => {
     const usuario = usuarioMock()
     if (usuario === undefined) return sinSesion()
-    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    let subida = subidasDe(usuario).find(({ id }) => id === params.id)
     if (!subida) return noEncontrada()
+    // La carga "tarda" hasta la primera consulta posterior.
+    if (subida.estado === 'cargando') subida = terminarCarga(subida)
     if (['detectando', 'requiere_cuenta', 'rechazado'].includes(subida.estado)) {
       return estadoInvalido(subida)
     }
+    const yaCargada = subida.estado === 'cargado'
     const movimientos = (planes[subida.id] ??= MOVIMIENTOS.map((movimiento) => ({
       ...movimiento,
-      cargado: subida.estado === 'cargado' && movimiento.estado === 'nuevo',
+      cargado: yaCargada && movimiento.estado === 'nuevo',
     })))
     const conResumen = { ...subida, resumen: resumir(movimientos) }
     guardarSubidaMock(usuario, conResumen)
     return HttpResponse.json({ subida: conResumen, movimientos })
+  }),
+
+  http.post('/api/subidas/:id/cargar', ({ params }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    if (!subida) return noEncontrada()
+    if (subida.estado !== 'listo_para_revisar' || subida.resumen === null) {
+      return estadoInvalido(subida)
+    }
+    const cargando: Subida = { ...subida, estado: 'cargando' }
+    guardarSubidaMock(usuario, cargando)
+    return HttpResponse.json(cargando, { status: 202 })
   }),
 
   http.patch('/api/subidas/:id/movimientos/:mid', async ({ params, request }) => {

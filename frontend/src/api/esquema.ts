@@ -160,6 +160,12 @@ export interface paths {
       responses: { 200: Json<Plan>; default: Json<CuerpoError> }
     }
   }
+  '/api/subidas/{id}/cargar': {
+    post: {
+      parameters: { path: { id: string } }
+      responses: { 202: Json<Subida>; default: Json<CuerpoError> }
+    }
+  }
   '/api/subidas/{id}/movimientos/{mid}': {
     patch: {
       parameters: { path: { id: string; mid: string } }

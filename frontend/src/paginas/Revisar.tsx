@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import type { Plan } from '../api/esquema'
+import { Carga } from '../carga/Carga'
 import { formatearPeriodo } from '../formato/formato'
 import { FilaMovimiento } from '../plan/FilaMovimiento'
 import { cumpleFiltro, useCategorias, usePlan, type Filtro } from '../plan/plan'
@@ -60,6 +61,7 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
         Control de saldo: <ControlSaldo subida={subida} />
       </div>
       {subida.resumen && <ResumenPlan resumen={subida.resumen} />}
+      <Carga subida={subida} movimientos={movimientos} nombreCuenta={nombreCuenta} />
       {categorias.isError && (
         <p className="error" role="alert">
           No se pudieron leer las categorías: {categorias.error.message}{' '}

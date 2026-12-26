@@ -30,7 +30,7 @@ test('muestra el resumen y los movimientos', async () => {
   await revisar()
   expect(dato('Nuevos')).toHaveTextContent('4')
   expect(dato('Sin categoría')).toHaveTextContent('1')
-  expect(dato('A cargar en ARS')).toHaveTextContent('Entradas $ 350.000,00Salidas -$ 513.684,02')
+  expect(dato('Nuevos en ARS')).toHaveTextContent('Entradas $ 350.000,00Salidas -$ 513.684,02')
 
   const osde = await fila('OSDE')
   expect(osde).toHaveTextContent('25/11/2026')

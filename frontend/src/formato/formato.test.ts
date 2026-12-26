@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatearFecha, formatearImporte } from './formato'
+import { formatearFecha, formatearImporte, formatearMomento } from './formato'
 
 test.each([
   ['-480984.00', 'ARS', '-$\u00a0480.984,00'],
@@ -14,4 +14,5 @@ test.each([
 test('fechas y momentos conservan el día', () => {
   expect(formatearFecha('2026-12-01')).toBe('01/12/2026')
   expect(formatearFecha('2026-12-19T23:30:00-03:00')).toBe('19/12/2026')
+  expect(formatearMomento('2026-12-19T23:30:00-03:00')).toBe('19/12/2026 23:30')
 })

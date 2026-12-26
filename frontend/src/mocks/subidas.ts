@@ -192,7 +192,12 @@ export const handlersSubidas = [
     if (usuario === undefined) return sinSesion()
     const subida = subidasDe(usuario).find(({ id }) => id === params.id)
     if (!subida) return noEncontrada()
-    if (subida.estado === 'cargando' || subida.estado === 'cargado') return estadoInvalido(subida)
+    if (
+      subida.estado === 'cargando' ||
+      subida.estado === 'cargado' ||
+      subida.resultado?.cargados
+    )
+      return estadoInvalido(subida)
     subidasPorUsuario[usuario] = subidasDe(usuario).filter(({ id }) => id !== params.id)
     return new HttpResponse(null, { status: 204 })
   }),

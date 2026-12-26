@@ -1,4 +1,10 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { api, resolver } from '../api/cliente'
 import type { CambioMovimiento, Movimiento } from '../api/esquema'
 
@@ -6,6 +12,8 @@ function planQuery(id: string) {
   return queryOptions({
     queryKey: ['plan', id],
     queryFn: () => resolver(api.GET('/api/subidas/{id}/plan', { params: { path: { id } } })),
+    // Trae la subida y los movimientos juntos: así se sigue una carga en curso.
+    refetchInterval: ({ state }) => (state.data?.subida.estado === 'cargando' ? 2000 : false),
   })
 }
 
@@ -24,6 +32,7 @@ export function useCorregir(id: string, mid: string) {
   const queryClient = useQueryClient()
   const { queryKey } = planQuery(id)
   return useMutation({
+    mutationKey: ['corregir', id],
     // Las correcciones de una subida van de a una: cada respuesta trae el resumen completo.
     scope: { id: `plan-${id}` },
     mutationFn: (cambio: CambioMovimiento) =>
@@ -46,6 +55,26 @@ export function useCorregir(id: string, mid: string) {
       )
     },
     // El rechazo puede ser porque el plan cambió en otra pestaña.
+    onError: () => queryClient.invalidateQueries({ queryKey }),
+  })
+}
+
+/** Si queda alguna corrección sin guardar. */
+export function useCorrigiendo(id: string): boolean {
+  return useIsMutating({ mutationKey: ['corregir', id] }) > 0
+}
+
+export function useCargar(id: string) {
+  const queryClient = useQueryClient()
+  const { queryKey } = planQuery(id)
+  return useMutation({
+    mutationFn: () =>
+      resolver(api.POST('/api/subidas/{id}/cargar', { params: { path: { id } } })),
+    onSuccess: async (subida) => {
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData(queryKey, (plan) => plan && { ...plan, subida })
+    },
+    // Aunque se haya cortado la conexión, la carga pudo empezar: hay que ver el estado real.
     onError: () => queryClient.invalidateQueries({ queryKey }),
   })
 }
