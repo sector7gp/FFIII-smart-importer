@@ -10,55 +10,11 @@ export type Categoria = Esquemas['CategoriaFF3']
 export type CuerpoError = Esquemas['RespuestaError']
 export type Moneda = Cuenta['moneda']
 
-export type EstadoSubida =
-  | 'detectando'
-  | 'requiere_cuenta'
-  | 'listo_para_revisar'
-  | 'cargando'
-  | 'cargado'
-  | 'rechazado'
-
-export interface ControlSaldo {
-  moneda: Moneda
-  saldo_anterior: string
-  movimientos: string
-  saldo_actual: string
-  diferencia: string
-  cierra: boolean
-}
-
-export interface Resumen {
-  total: number
-  nuevos: number
-  duplicados: number
-  excluidos: number
-  transferencias: number
-  sin_categoria: number
-  totales: { moneda: Moneda; entradas: string; salidas: string }[]
-}
-
-export interface Resultado {
-  finalizado: string
-  cargados: number
-  salteados: number
-  errores: { movimiento_id: string; mensaje: string }[]
-}
-
-export interface Subida {
-  id: string
-  archivo: string
-  creada: string
-  estado: EstadoSubida
-  motivo_rechazo: { codigo: string; mensaje: string } | null
-  formato: string | null
-  cuenta: string | null
-  cuentas_posibles: string[]
-  periodo: { desde: string; hasta: string } | null
-  control_saldo: ControlSaldo[] | null
-  resumen: Resumen | null
-  subida_anterior: { id: string; creada: string; estado: EstadoSubida } | null
-  resultado: Resultado | null
-}
+export type Resumen = Esquemas['Resumen']
+export type Resultado = Esquemas['Resultado']
+export type EstadoSubida = Esquemas['Subida']['estado']
+/** El OpenAPI da por opcionales los campos que pueden ser `null`, pero vienen siempre (docs/api.md). */
+export type Subida = Required<Esquemas['Subida']>
 
 export interface Movimiento {
   id: string
@@ -91,35 +47,9 @@ interface Json<T> {
   content: { 'application/json': T }
 }
 
-interface SinContenido {
-  content?: never
-}
-
 export type paths = Generados & Pendientes
 
 interface Pendientes {
-  '/api/subidas': {
-    get: {
-      responses: { 200: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
-    }
-    post: {
-      requestBody: { content: { 'multipart/form-data': { archivos: File[] } } }
-      responses: { 201: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
-    }
-  }
-  '/api/subidas/{id}': {
-    delete: {
-      parameters: { path: { id: string } }
-      responses: { 204: SinContenido; default: Json<CuerpoError> }
-    }
-  }
-  '/api/subidas/{id}/cuenta': {
-    post: {
-      parameters: { path: { id: string } }
-      requestBody: Json<{ cuenta: string }>
-      responses: { 200: Json<Subida>; default: Json<CuerpoError> }
-    }
-  }
   '/api/subidas/{id}/plan': {
     get: {
       parameters: { path: { id: string } }

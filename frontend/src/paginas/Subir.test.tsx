@@ -117,3 +117,12 @@ test('si falla la lista, permite reintentar', async () => {
   expect(await screen.findByText('No hay extractos pendientes de cargar.')).toBeVisible()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
+
+test('si se pasan de los límites, avisa y no manda nada', async () => {
+  const enviado = vi.fn()
+  server.use(http.post('/api/subidas', enviado))
+  renderizar('/subir')
+  await subir(...Array.from({ length: 21 }, (_, i) => `visa_${i}.pdf`))
+  expect(await screen.findByRole('alert')).toHaveTextContent('hasta 20 archivos de 20 MB')
+  expect(enviado).not.toHaveBeenCalled()
+})

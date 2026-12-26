@@ -174,6 +174,7 @@ export const es = {
   /** Errores que detecta el front. */
   errores: {
     sinConexion: 'No se pudo conectar con el servidor.',
+    limiteArchivos: 'No se subió nada: son hasta 20 archivos de 20 MB cada uno.',
     loginSinSesion: 'No se pudo iniciar la sesión.',
     http: (status: number) => `El servidor respondió con un error (${status}).`,
   },

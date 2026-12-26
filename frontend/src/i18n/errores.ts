@@ -10,6 +10,8 @@ export function textoError(t: Textos, error: Error): string {
       return t.errores.sinConexion
     case 'login_sin_sesion':
       return t.errores.loginSinSesion
+    case 'limite_archivos':
+      return t.errores.limiteArchivos
     case 'http':
       return t.errores.http(error.status ?? 0)
     default:

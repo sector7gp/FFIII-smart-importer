@@ -89,10 +89,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/subidas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Historial */
+        get: operations["historial_api_subidas_get"];
+        put?: never;
+        /** Subir */
+        post: operations["subir_api_subidas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subidas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una */
+        get: operations["una_api_subidas__id__get"];
+        put?: never;
+        post?: never;
+        /** Descartar */
+        delete: operations["descartar_api_subidas__id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subidas/{id}/cuenta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asignar Cuenta */
+        post: operations["asignar_cuenta_api_subidas__id__cuenta_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_subir_api_subidas_post */
+        Body_subir_api_subidas_post: {
+            /** Archivos */
+            archivos: string[];
+        };
         /** CategoriaFF3 */
         CategoriaFF3: {
             /** Id */
@@ -104,6 +162,29 @@ export interface components {
         Categorias: {
             /** Categorias */
             categorias: components["schemas"]["CategoriaFF3"][];
+        };
+        /** ControlSubida */
+        ControlSubida: {
+            /**
+             * Moneda
+             * @enum {string}
+             */
+            moneda: "ARS" | "USD";
+            /** Saldo Anterior */
+            saldo_anterior: string;
+            /** Movimientos */
+            movimientos: string;
+            /** Saldo Actual */
+            saldo_actual: string;
+            /** Diferencia */
+            diferencia: string;
+            /** Cierra */
+            cierra: boolean;
+        };
+        /** CuentaElegida */
+        CuentaElegida: {
+            /** Cuenta */
+            cuenta: string;
         };
         /** CuentaUsuario */
         CuentaUsuario: {
@@ -142,9 +223,135 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** ErrorMovimiento */
+        ErrorMovimiento: {
+            /** Movimiento Id */
+            movimiento_id: string;
+            /** Mensaje */
+            mensaje: string;
+        };
+        /** ListaSubidas */
+        ListaSubidas: {
+            /** Subidas */
+            subidas: components["schemas"]["Subida"][];
+        };
+        /** MotivoRechazo */
+        MotivoRechazo: {
+            /**
+             * Codigo
+             * @enum {string}
+             */
+            codigo: "formato_desconocido" | "archivo_ilegible" | "cuenta_de_otro_usuario" | "sin_cuenta_para_formato" | "saldo_no_cierra";
+            /** Mensaje */
+            mensaje: string;
+        };
+        /** PeriodoSubida */
+        PeriodoSubida: {
+            /**
+             * Desde
+             * Format: date
+             */
+            desde: string;
+            /**
+             * Hasta
+             * Format: date
+             */
+            hasta: string;
+        };
         /** RespuestaError */
         RespuestaError: {
             error: components["schemas"]["DetalleError"];
+        };
+        /** Resultado */
+        Resultado: {
+            /**
+             * Finalizado
+             * Format: date-time
+             */
+            finalizado: string;
+            /** Cargados */
+            cargados: number;
+            /** Salteados */
+            salteados: number;
+            /** Errores */
+            errores: components["schemas"]["ErrorMovimiento"][];
+        };
+        /** Resumen */
+        Resumen: {
+            /** Total */
+            total: number;
+            /** Nuevos */
+            nuevos: number;
+            /** Duplicados */
+            duplicados: number;
+            /** Excluidos */
+            excluidos: number;
+            /** Transferencias */
+            transferencias: number;
+            /** Sin Categoria */
+            sin_categoria: number;
+            /** Totales */
+            totales: components["schemas"]["Totales"][];
+        };
+        /** Subida */
+        Subida: {
+            /** Id */
+            id: string;
+            /** Archivo */
+            archivo: string;
+            /**
+             * Creada
+             * Format: date-time
+             */
+            creada: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "detectando" | "requiere_cuenta" | "listo_para_revisar" | "cargando" | "cargado" | "rechazado";
+            motivo_rechazo?: components["schemas"]["MotivoRechazo"] | null;
+            /** Formato */
+            formato?: string | null;
+            /** Cuenta */
+            cuenta?: string | null;
+            /**
+             * Cuentas Posibles
+             * @default []
+             */
+            cuentas_posibles: string[];
+            periodo?: components["schemas"]["PeriodoSubida"] | null;
+            /** Control Saldo */
+            control_saldo?: components["schemas"]["ControlSubida"][] | null;
+            resumen?: components["schemas"]["Resumen"] | null;
+            subida_anterior?: components["schemas"]["SubidaAnterior"] | null;
+            resultado?: components["schemas"]["Resultado"] | null;
+        };
+        /** SubidaAnterior */
+        SubidaAnterior: {
+            /** Id */
+            id: string;
+            /**
+             * Creada
+             * Format: date-time
+             */
+            creada: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "detectando" | "requiere_cuenta" | "listo_para_revisar" | "cargando" | "cargado" | "rechazado";
+        };
+        /** Totales */
+        Totales: {
+            /**
+             * Moneda
+             * @enum {string}
+             */
+            moneda: "ARS" | "USD";
+            /** Entradas */
+            entradas: string;
+            /** Salidas */
+            salidas: string;
         };
         /** UsuarioLogueado */
         UsuarioLogueado: {
@@ -415,6 +622,307 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    historial_api_subidas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaSubidas"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    subir_api_subidas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_subir_api_subidas_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaSubidas"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    una_api_subidas__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subida"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    descartar_api_subidas__id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    asignar_cuenta_api_subidas__id__cuenta_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuentaElegida"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subida"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
