@@ -99,6 +99,7 @@ class Config(_Modelo):
     ff3_url: str
     usuarios: dict[str, Usuario]
     tokens: dict[str, SecretStr]
+    datos: Path  # carpeta de datos locales, ignorada por git
     reglas: dict[str, list[Regla]] = {}
 
     def token(self, usuario: str) -> SecretStr:
@@ -141,7 +142,7 @@ def cargar_config(raiz: Path | None = None) -> Config:
     reglas = _leer_yaml(ruta_reglas, _ArchivoReglas).root if ruta_reglas.exists() else {}
     if sobran := sorted(reglas.keys() - usuarios.keys()):
         raise ErrorConfig(f"reglas.yaml nombra usuarios desconocidos: {', '.join(sobran)}.")
-    return Config(ff3_url=url, usuarios=usuarios, tokens=tokens, reglas=reglas)
+    return Config(ff3_url=url, usuarios=usuarios, tokens=tokens, datos=raiz / "data", reglas=reglas)
 
 
 def _leer_yaml[M: BaseModel](ruta: Path, modelo: type[M]) -> M:

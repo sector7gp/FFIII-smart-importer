@@ -1,14 +1,24 @@
 """Firefly III en memoria, detrás de un transporte mock."""
 
 import json
+from pathlib import Path
 
 import httpx
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+NO_AUTORIZADO = httpx.Response(401, json={"message": "Unauthenticated."})
 
 
 class FireflyFalso:
     def __init__(self) -> None:
         self.transacciones: list[dict] = []
         self.altas = 0
+        self.token_valido = True
+        self.borradas: list[str] = []
+        self.fallar_borrado = {}  # id → respuesta o excepción
+        self._ultimo_id = 100
         self.categorias = ["Hogar", "Salud"]
         self.fallar = {}  # número de alta → respuesta o excepción
         self.transporte = httpx.MockTransport(self._responder)
@@ -23,7 +33,8 @@ class FireflyFalso:
             "external_id": None,
             "tags": [],
         }
-        self.transacciones.append(base | campos)
+        self._ultimo_id += 1
+        self.transacciones.append(base | {"id": str(self._ultimo_id)} | campos)
 
     def saldo(self, cuenta_id: str) -> str:
         """Suma en pesos de los movimientos de una cuenta en pesos."""
@@ -38,6 +49,12 @@ class FireflyFalso:
         if req.method == "POST":
             return self._crear(json.loads(req.content))
         partes = req.url.path.removeprefix("/api/v1/").split("/")
+        if not self.token_valido:
+            return NO_AUTORIZADO
+        if partes[0] == "about":
+            return httpx.Response(200, json={"data": {}})
+        if partes[0] == "transactions":
+            return self._una(req.method, partes[1])
         if partes[0] == "categories":
             nombres = [{"id": n, "attributes": {"name": n}} for n in self.categorias]
             return self._pagina(nombres)
@@ -52,7 +69,7 @@ class FireflyFalso:
         else:
             etiqueta = req.url.params["query"].removeprefix('tag_is:"').removesuffix('"')
             filas = [t for t in self.transacciones if etiqueta in t["tags"]]
-        datos = [{"id": "1", "attributes": {"transactions": [t]}} for t in filas]
+        datos = [{"id": t["id"], "attributes": {"transactions": [t]}} for t in filas]
         return self._pagina(datos)
 
     @staticmethod
@@ -69,4 +86,21 @@ class FireflyFalso:
         assert cuerpo["error_if_duplicate_hash"] and cuerpo["apply_rules"]
         for t in cuerpo["transactions"]:
             self.agregar(**t)
-        return httpx.Response(200, json={"data": {}})
+        return httpx.Response(200, json={"data": {"id": self.transacciones[-1]["id"]}})
+
+    def _una(self, metodo: str, id_: str) -> httpx.Response:
+        partes = [t for t in self.transacciones if t["id"] == id_]
+        if not partes:
+            return NO_AUTORIZADO  # así responde Firefly cuando no existe
+        if metodo == "GET":
+            datos = {"id": id_, "attributes": {"transactions": partes}}
+            return httpx.Response(200, json={"data": datos})
+        assert metodo == "DELETE"
+        falla = self.fallar_borrado.get(id_)
+        if isinstance(falla, Exception):
+            raise falla
+        if falla is not None:
+            return falla
+        self.transacciones = [t for t in self.transacciones if t["id"] != id_]
+        self.borradas.append(id_)
+        return httpx.Response(204)

@@ -75,7 +75,9 @@ def plan_falso(monkeypatch):
 
     def cargar(config, plan):
         cargas.append(plan)
-        return ResultadoCarga(etiqueta="ff3-importer-x", cargados=1, errores=[], sin_intentar=0)
+        return ResultadoCarga(
+            lote="2026-01-02T03-04-lote-001", cargados=1, errores=[], sin_intentar=0
+        )
 
     def armar(estado):
         filas = [Fila(movimiento=movimiento, estado=estado)]
@@ -114,7 +116,7 @@ def test_push_con_yes_no_pregunta(correr, plan_falso):
     cargas = plan_falso("nuevo")
     r = correr("push", *ARGS, "--yes")
     assert (r.exit_code, len(cargas)) == (0, 1)
-    assert "ff3-importer-x" in r.output
+    assert "Lote: 2026-01-02T03-04-lote-001" in r.output
 
 
 def test_push_sin_nada_nuevo_no_carga(correr, plan_falso):
