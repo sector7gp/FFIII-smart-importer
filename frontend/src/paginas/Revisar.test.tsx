@@ -156,6 +156,8 @@ test('si la corrección falla, avisa y vuelve lo que había', async () => {
 test('una subida ya cargada es de solo lectura', async () => {
   renderizar('/revisar/s_80')
   expect(await fila('OSDE')).toHaveTextContent('Cargado')
+  expect(screen.getByRole('heading', { name: 'Movimientos cargados' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Cargados' })).toBeVisible()
   expect(await fila('SU PAGO')).toHaveTextContent('Transferencia: Caja de ahorro Galicia')
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Excluir|Incluir|Confirmar/ })).not.toBeInTheDocument()
