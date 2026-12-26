@@ -1,0 +1,25 @@
+.pagina {
+  display: grid;
+  justify-content: center;
+  padding: 15vh 1.5rem 1.5rem;
+}
+
+.formulario {
+  display: grid;
+  gap: 1rem;
+  width: min(22rem, 100vw - 3rem);
+  padding: 1.5rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+
+.formulario h1,
+.formulario p {
+  margin: 0;
+}
+
+.formulario label {
+  display: grid;
+  gap: 0.25rem;
+}
