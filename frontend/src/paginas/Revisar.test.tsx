@@ -1,0 +1,143 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, expect, test } from 'vitest'
+import { errorApi } from '../mocks/error'
+import { server } from '../mocks/server'
+import { iniciarSesionMock } from '../mocks/sesion'
+import { renderizar } from '../test/renderizar'
+
+beforeEach(() => iniciarSesionMock('usuario1'))
+
+const fila = (nombre: string) => screen.findByRole('row', { name: new RegExp(nombre) })
+const cantidadFilas = () => screen.getAllByRole('row').length - 1
+const dato = (nombre: string) =>
+  screen.getByText(nombre, { selector: 'dt' }).nextElementSibling as HTMLElement
+
+/** Sube un archivo y entra a revisarlo. */
+async function revisar() {
+  renderizar('/subir')
+  await userEvent.upload(
+    await screen.findByLabelText(/Arrastrá los extractos/),
+    new File(['contenido'], 'visa_dic.pdf'),
+  )
+  await userEvent.click(await screen.findByRole('link', { name: 'Revisar visa_dic.pdf' }))
+  await fila('TIENDA EJEMPLO')
+  await waitFor(() => expect(screen.getByLabelText('Categoría de TIENDA EJEMPLO')).toBeEnabled())
+}
+
+test('muestra el resumen y los movimientos', async () => {
+  await revisar()
+  expect(dato('Nuevos')).toHaveTextContent('4')
+  expect(dato('Sin categoría')).toHaveTextContent('1')
+  expect(dato('A cargar en ARS')).toHaveTextContent('Entradas $ 350.000,00Salidas -$ 513.684,02')
+
+  const osde = await fila('OSDE')
+  expect(osde).toHaveTextContent('25/11/2026')
+  expect(osde).toHaveTextContent('Regla')
+  expect(within(osde).getByText(/480\.984,00/)).toHaveClass('negativo')
+  expect(within(osde).getByRole('combobox')).toHaveValue('Salud')
+
+  const pago = await fila('SU PAGO EN PESOS')
+  expect(pago).toHaveTextContent('Transferencia: Caja de ahorro Galicia')
+  expect(within(pago).getByText(/350\.000,00/)).not.toHaveClass('negativo')
+  expect(within(pago).queryByRole('combobox')).not.toBeInTheDocument()
+  expect(await fila('TIENDA EJEMPLO')).toHaveTextContent('Cuota 05/12')
+})
+
+test('un duplicado no se puede corregir', async () => {
+  await revisar()
+  const duplicado = await fila('MERPAGO')
+  expect(duplicado).toHaveTextContent('Movilidad')
+  expect(within(duplicado).queryByRole('combobox')).not.toBeInTheDocument()
+  expect(within(duplicado).queryByRole('button')).not.toBeInTheDocument()
+})
+
+test.each([
+  ['Todos', 6],
+  ['Nuevos', 4],
+  ['Duplicados', 1],
+  ['Excluidos', 1],
+  ['Sin categoría', 1],
+])('filtro %s', async (nombre, cantidad) => {
+  await revisar()
+  await userEvent.click(screen.getByRole('button', { name: nombre }))
+  expect(screen.getByRole('button', { name: nombre })).toHaveAttribute('aria-pressed', 'true')
+  expect(cantidadFilas()).toBe(cantidad)
+})
+
+test('al elegir una categoría se guarda y se actualiza el resumen', async () => {
+  await revisar()
+  await userEvent.click(screen.getByRole('button', { name: 'Sin categoría' }))
+  await userEvent.selectOptions(screen.getByLabelText('Categoría de TIENDA EJEMPLO'), 'Servicios')
+  expect(await screen.findByText('No hay movimientos con este filtro.')).toBeVisible()
+  expect(dato('Sin categoría')).toHaveTextContent('0')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Todos' }))
+  const tienda = await fila('TIENDA EJEMPLO')
+  expect(within(tienda).getByRole('combobox')).toHaveValue('Servicios')
+  expect(tienda).toHaveTextContent('Manual')
+})
+
+test('se puede sacar la categoría', async () => {
+  await revisar()
+  await userEvent.selectOptions(screen.getByLabelText(/Categoría de OSDE/), 'Sin categoría')
+  await waitFor(() => expect(dato('Sin categoría')).toHaveTextContent('2'))
+})
+
+test('excluir y volver a incluir una fila', async () => {
+  await revisar()
+  await userEvent.click(screen.getByRole('button', { name: 'Excluir TIENDA EJEMPLO' }))
+  const incluir = await screen.findByRole('button', { name: 'Incluir TIENDA EJEMPLO' })
+  expect(dato('Excluidos')).toHaveTextContent('2')
+  await userEvent.click(incluir)
+  expect(await screen.findByRole('button', { name: 'Excluir TIENDA EJEMPLO' })).toBeVisible()
+  expect(dato('Excluidos')).toHaveTextContent('1')
+})
+
+test('si la corrección falla, avisa y vuelve lo que había', async () => {
+  server.use(
+    http.patch('/api/subidas/:id/movimientos/:mid', () =>
+      errorApi(422, 'validacion', 'La categoría no existe en Firefly.'),
+    ),
+  )
+  await revisar()
+  await userEvent.selectOptions(screen.getByLabelText(/Categoría de OSDE/), 'Banco')
+  expect(await screen.findByRole('alert')).toHaveTextContent('La categoría no existe en Firefly.')
+  expect(screen.getByLabelText(/Categoría de OSDE/)).toHaveValue('Salud')
+})
+
+test('una subida ya cargada es de solo lectura', async () => {
+  renderizar('/revisar/s_80')
+  expect(await fila('OSDE')).toHaveTextContent('Cargado')
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Excluir|Incluir/ })).not.toBeInTheDocument()
+})
+
+test('si Firefly falla, avisa y permite reintentar', async () => {
+  server.use(
+    http.get(
+      '/api/subidas/:id/plan',
+      () => errorApi(502, 'firefly_error', 'Firefly no responde.'),
+      { once: true },
+    ),
+  )
+  renderizar('/revisar/s_80')
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Firefly no responde.')
+  await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+  expect(await fila('OSDE')).toBeVisible()
+})
+
+test('sin categorías, avisa y no deja cambiarlas', async () => {
+  renderizar('/subir')
+  server.use(http.get('/api/categorias', () => HttpResponse.error()))
+  await userEvent.upload(
+    await screen.findByLabelText(/Arrastrá los extractos/),
+    new File(['contenido'], 'visa_dic.pdf'),
+  )
+  await userEvent.click(await screen.findByRole('link', { name: 'Revisar visa_dic.pdf' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron leer las categorías')
+  expect(screen.getByLabelText(/Categoría de OSDE/)).toBeDisabled()
+  expect(screen.getByLabelText(/Categoría de OSDE/)).toHaveValue('Salud')
+})

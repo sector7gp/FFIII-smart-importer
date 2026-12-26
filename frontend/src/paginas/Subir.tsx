@@ -1,5 +1,5 @@
 import { FilaSubida } from '../subidas/FilaSubida'
-import { useCuentas, useSubidas } from '../subidas/subidas'
+import { useNombreCuenta, useSubidas } from '../subidas/subidas'
 import { ZonaArchivos } from '../subidas/ZonaArchivos'
 
 export function Subir() {
@@ -15,12 +15,8 @@ export function Subir() {
 
 function Pendientes() {
   const subidas = useSubidas()
-  const cuentas = useCuentas()
+  const nombreCuenta = useNombreCuenta()
   const pendientes = subidas.data?.filter(({ estado }) => estado !== 'cargado')
-
-  // Si Firefly no responde no hay nombres: se muestra la clave y se puede seguir igual.
-  const nombreCuenta = (clave: string) =>
-    cuentas.data?.find((cuenta) => cuenta.clave === clave)?.nombre ?? clave
 
   return (
     <>

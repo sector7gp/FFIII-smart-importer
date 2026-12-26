@@ -1,6 +1,8 @@
 import type { FormEvent } from 'react'
-import type { ControlSaldo, Subida } from '../api/esquema'
-import { formatearFecha, formatearImporte } from '../formato/formato'
+import { Link } from 'react-router'
+import type { Subida } from '../api/esquema'
+import { formatearFecha, formatearPeriodo } from '../formato/formato'
+import { ControlSaldo } from './ControlSaldo'
 import { useAsignarCuenta, useDescartar } from './subidas'
 import { ESTADOS, nombreFormato } from './textos'
 
@@ -11,7 +13,7 @@ interface Props {
 
 export function FilaSubida({ subida, nombreCuenta }: Props) {
   const descartar = useDescartar(subida.id)
-  const { archivo, estado, periodo, subida_anterior: anterior } = subida
+  const { archivo, estado, subida_anterior: anterior } = subida
   // La API no deja descartar una subida con movimientos ya cargados.
   const sePuedeDescartar = estado !== 'cargando' && !subida.resultado?.cargados
 
@@ -43,18 +45,21 @@ export function FilaSubida({ subida, nombreCuenta }: Props) {
         )}
       </td>
       <td>
-        {periodo ? `${formatearFecha(periodo.desde)} al ${formatearFecha(periodo.hasta)}` : '—'}
+        {formatearPeriodo(subida.periodo)}
       </td>
       <td>
-        {subida.control_saldo?.map((control) => (
-          <Saldo key={control.moneda} control={control} />
-        )) ?? (estado === 'listo_para_revisar' ? 'El archivo no trae saldos' : '—')}
+        <ControlSaldo subida={subida} />
       </td>
       <td>
         <span className={estado === 'rechazado' ? 'error' : undefined}>{ESTADOS[estado]}</span>
         {subida.motivo_rechazo && <small>{subida.motivo_rechazo.mensaje}</small>}
       </td>
       <td>
+        {(estado === 'listo_para_revisar' || estado === 'cargando') && (
+          <Link to={`/revisar/${subida.id}`} aria-label={`Revisar ${archivo}`}>
+            Revisar
+          </Link>
+        )}{' '}
         {sePuedeDescartar && (
           <button
             type="button"
@@ -72,16 +77,6 @@ export function FilaSubida({ subida, nombreCuenta }: Props) {
         )}
       </td>
     </tr>
-  )
-}
-
-function Saldo({ control: { moneda, cierra, diferencia } }: { control: ControlSaldo }) {
-  return cierra ? (
-    <div>{moneda}: cierra</div>
-  ) : (
-    <div className="error">
-      {moneda}: no cierra, diferencia de {formatearImporte(diferencia, moneda)}
-    </div>
   )
 }
 

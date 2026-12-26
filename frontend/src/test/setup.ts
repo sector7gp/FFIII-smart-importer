@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import { server } from '../mocks/server'
+import { reiniciarPlanesMock } from '../mocks/plan'
 import { cerrarSesionMock } from '../mocks/sesion'
 import { reiniciarSubidasMock } from '../mocks/subidas'
 
@@ -24,5 +25,6 @@ afterEach(() => {
   server.resetHandlers()
   cerrarSesionMock()
   reiniciarSubidasMock()
+  reiniciarPlanesMock()
 })
 afterAll(() => server.close())

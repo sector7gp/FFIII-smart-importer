@@ -3,6 +3,7 @@ import { Layout } from './componentes/Layout'
 import { EnConstruccion } from './paginas/EnConstruccion'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
+import { Revisar } from './paginas/Revisar'
 import { Subir } from './paginas/Subir'
 import { useSesion } from './sesion/sesion'
 
@@ -43,6 +44,7 @@ export function App() {
         <Route index element={<Navigate to="/subir" replace />} />
         <Route path="login" element={<Navigate to="/subir" replace />} />
         <Route path="subir" element={<Subir />} />
+        <Route path="revisar/:id" element={<Revisar />} />
         <Route path="historial" element={<EnConstruccion titulo="Historial" />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>

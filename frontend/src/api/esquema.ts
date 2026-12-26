@@ -61,6 +61,37 @@ export interface Subida {
   resultado: Resultado | null
 }
 
+export interface Categoria {
+  id: string
+  nombre: string
+}
+
+export interface Movimiento {
+  id: string
+  fecha: string
+  descripcion: string
+  importe: string
+  moneda: Moneda
+  cuota: string | null
+  tipo: 'gasto' | 'ingreso' | 'transferencia'
+  contraparte: string | null
+  categoria: string | null
+  categoria_origen: 'regla' | 'cache' | 'haiku' | 'manual' | null
+  estado: 'nuevo' | 'duplicado' | 'excluido'
+  flags: string[]
+  cargado: boolean
+}
+
+export interface Plan {
+  subida: Subida
+  movimientos: Movimiento[]
+}
+
+export interface CambioMovimiento {
+  categoria?: string | null
+  excluido?: boolean
+}
+
 export interface CuerpoError {
   error: { codigo: string; mensaje: string; detalle: Record<string, unknown> }
 }
@@ -95,6 +126,11 @@ export interface paths {
       responses: { 200: Json<{ cuentas: Cuenta[] }>; default: Json<CuerpoError> }
     }
   }
+  '/api/categorias': {
+    get: {
+      responses: { 200: Json<{ categorias: Categoria[] }>; default: Json<CuerpoError> }
+    }
+  }
   '/api/subidas': {
     get: {
       responses: { 200: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
@@ -115,6 +151,22 @@ export interface paths {
       parameters: { path: { id: string } }
       requestBody: Json<{ cuenta: string }>
       responses: { 200: Json<Subida>; default: Json<CuerpoError> }
+    }
+  }
+  '/api/subidas/{id}/plan': {
+    get: {
+      parameters: { path: { id: string } }
+      responses: { 200: Json<Plan>; default: Json<CuerpoError> }
+    }
+  }
+  '/api/subidas/{id}/movimientos/{mid}': {
+    patch: {
+      parameters: { path: { id: string; mid: string } }
+      requestBody: Json<CambioMovimiento>
+      responses: {
+        200: Json<{ movimiento: Movimiento; resumen: Resumen }>
+        default: Json<CuerpoError>
+      }
     }
   }
 }
