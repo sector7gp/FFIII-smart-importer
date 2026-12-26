@@ -451,6 +451,8 @@ export interface components {
             formato?: string | null;
             /** Cuenta */
             cuenta?: string | null;
+            /** Cuenta Asignada Por */
+            cuenta_asignada_por?: ("identificador" | "formato" | "usuario") | null;
             /**
              * Cuentas Posibles
              * @default []

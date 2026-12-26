@@ -45,7 +45,12 @@ export function FilaSubida({ subida, nombreCuenta }: Props) {
         ) : subida.cuenta === null ? (
           '—'
         ) : (
-          nombreCuenta(subida.cuenta)
+          <>
+            {nombreCuenta(subida.cuenta)}
+            {subida.cuenta_asignada_por === 'formato' && (
+              <small>{t.subir.asignadaPorFormato}</small>
+            )}
+          </>
         )}
       </td>
       <td>

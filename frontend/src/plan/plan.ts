@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
 import { api, resolver } from '../api/cliente'
 import type { CambioMovimiento, Movimiento, Plan, Subida } from '../api/esquema'
 
@@ -83,6 +84,31 @@ export function useCargar(id: string) {
       queryClient.setQueryData(queryKey, (plan) => plan && { ...plan, subida })
     },
     // Aunque se haya cortado la conexión, la carga pudo empezar: hay que ver el estado real.
+    onError: () => queryClient.invalidateQueries({ queryKey }),
+  })
+}
+
+/** Cambia la cuenta de una subida ya leída. Si es otra, el back descarta el plan. */
+export function useCambiarCuenta(id: string) {
+  const queryClient = useQueryClient()
+  const navegar = useNavigate()
+  const { queryKey } = planQuery(id)
+  return useMutation({
+    mutationFn: (cuenta: string) =>
+      resolver(
+        api.POST('/api/subidas/{id}/cuenta', { params: { path: { id } }, body: { cuenta } }),
+      ),
+    onSuccess: ({ estado }) => {
+      void queryClient.invalidateQueries({ queryKey: ['subidas'] })
+      if (estado === 'rechazado') {
+        // Ya no hay nada para revisar: el motivo se ve en Subir.
+        queryClient.removeQueries({ queryKey })
+        void navegar('/subir')
+      } else {
+        // Borra el plan anterior de la pantalla mientras se arma el nuevo.
+        void queryClient.resetQueries({ queryKey })
+      }
+    },
     onError: () => queryClient.invalidateQueries({ queryKey }),
   })
 }

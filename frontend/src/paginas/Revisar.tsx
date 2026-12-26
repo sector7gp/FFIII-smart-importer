@@ -8,6 +8,7 @@ import { textoError } from '../i18n/errores'
 import { useTextos } from '../i18n/idioma'
 import { FilaMovimiento } from '../plan/FilaMovimiento'
 import { cumpleFiltro, useCategorias, usePlan, type Filtro } from '../plan/plan'
+import { CuentaAsignada } from '../plan/CuentaAsignada'
 import { ResumenPlan } from '../plan/ResumenPlan'
 import { ControlSaldo } from '../subidas/ControlSaldo'
 import { useCuentas, useNombreCuenta } from '../subidas/subidas'
@@ -35,7 +36,8 @@ export function Revisar() {
       {plan.isError && (
         <AvisoError mensaje={textoError(t, plan.error)} onReintentar={() => plan.refetch()} />
       )}
-      {plan.data && <Detalle plan={plan.data} />}
+      {/* Con otra cuenta es otro plan: no se arrastra nada de lo que había en pantalla. */}
+      {plan.data && <Detalle key={plan.data.subida.cuenta} plan={plan.data} />}
     </>
   )
 }
@@ -56,6 +58,7 @@ function Detalle({ plan: { subida, movimientos } }: { plan: Plan }) {
         {subida.cuenta !== null && <span>{nombreCuenta(subida.cuenta)}</span>}
         <span><Periodo periodo={subida.periodo} /></span>
       </p>
+      <CuentaAsignada subida={subida} nombreCuenta={nombreCuenta} />
       <div>
         {t.columnas.controlSaldo}: <ControlSaldo subida={subida} />
       </div>

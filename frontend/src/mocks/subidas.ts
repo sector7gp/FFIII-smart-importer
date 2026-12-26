@@ -12,6 +12,7 @@ export const CUENTAS: Cuenta[] = [
     formatos: ['visa_galicia_v1', 'visa_galicia_v2'],
   },
   { clave: 'mp_cuenta', nombre: 'Mercado Pago', moneda: 'ARS', formatos: ['mp_csv'] },
+  { clave: 'mp_ahorro', nombre: 'Mercado Pago ahorro', moneda: 'ARS', formatos: ['mp_csv'] },
   { clave: 'payoneer', nombre: 'Payoneer', moneda: 'USD', formatos: ['payoneer_csv'] },
   { clave: 'fima', nombre: 'Fondo Fima', moneda: 'ARS', formatos: [] },
 ]
@@ -20,6 +21,7 @@ const BASE = {
   motivo_rechazo: null,
   formato: null,
   cuenta: null,
+  cuenta_asignada_por: null,
   cuentas_posibles: [],
   periodo: null,
   control_saldo: null,
@@ -45,6 +47,7 @@ function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
       estado: 'rechazado',
       formato: 'visa_galicia_v2',
       cuenta: 'visa_galicia',
+      cuenta_asignada_por: 'identificador',
       periodo: { desde: '2026-10-23', hasta: '2026-11-19' },
       motivo_rechazo: {
         codigo: 'saldo_no_cierra',
@@ -67,6 +70,7 @@ function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
       estado: 'listo_para_revisar',
       formato: 'visa_galicia_v2',
       cuenta: 'visa_galicia',
+      cuenta_asignada_por: 'identificador',
       periodo: { desde: '2026-11-20', hasta: '2026-12-17' },
       control_saldo: [
         {
@@ -89,7 +93,30 @@ function detectar(archivo: string): Pick<Subida, 'estado'> & Partial<Subida> {
     }
   }
   if (/\.csv$/i.test(archivo)) {
-    return { estado: 'requiere_cuenta', formato: 'mp_csv', cuentas_posibles: ['mp_cuenta'] }
+    return {
+      estado: 'requiere_cuenta',
+      formato: 'mp_csv',
+      cuentas_posibles: ['mp_cuenta', 'mp_ahorro'],
+    }
+  }
+  if (/\.xlsx$/i.test(archivo)) {
+    return {
+      estado: 'listo_para_revisar',
+      formato: 'galicia_xlsx',
+      cuenta: 'galicia_ca',
+      cuenta_asignada_por: 'formato',
+      periodo: { desde: '2026-12-01', hasta: '2026-12-18' },
+      control_saldo: [
+        {
+          moneda: 'ARS',
+          saldo_anterior: '80000.00',
+          movimientos: '-15500.00',
+          saldo_actual: '64500.00',
+          diferencia: '0.00',
+          cierra: true,
+        },
+      ],
+    }
   }
   return {
     estado: 'rechazado',
@@ -105,6 +132,7 @@ const CARGADA: Subida = {
   estado: 'cargado',
   formato: 'visa_galicia_v2',
   cuenta: 'visa_galicia',
+  cuenta_asignada_por: 'identificador',
   periodo: { desde: '2026-09-25', hasta: '2026-10-22' },
   control_saldo: [
     {
@@ -229,7 +257,11 @@ export const handlersSubidas = [
     if (usuario === undefined) return sinSesion()
     const subida = subidasDe(usuario).find(({ id }) => id === params.id)
     if (!subida) return noEncontrada()
-    if (subida.estado !== 'requiere_cuenta') return estadoInvalido(subida)
+    if (
+      !['requiere_cuenta', 'listo_para_revisar'].includes(subida.estado) ||
+      subida.resultado?.cargados
+    )
+      return estadoInvalido(subida)
     const { cuenta } = (await request.json()) as { cuenta: string }
     if (!subida.cuentas_posibles.includes(cuenta)) {
       return errorApi(422, 'validacion', 'La cuenta no es válida para este archivo.', {
@@ -240,7 +272,9 @@ export const handlersSubidas = [
       ...subida,
       estado: 'listo_para_revisar',
       cuenta,
-      cuentas_posibles: [],
+      cuenta_asignada_por: 'usuario',
+      // Con otra cuenta, el plan se arma de nuevo.
+      ...(cuenta !== subida.cuenta && { resumen: null, resultado: null }),
       periodo: { desde: '2026-12-01', hasta: '2026-12-19' },
     }
     guardarSubidaMock(usuario, actualizada)
