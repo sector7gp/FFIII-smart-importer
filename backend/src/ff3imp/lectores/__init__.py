@@ -18,6 +18,7 @@ from ff3imp.lectores.bna_csv import BNACsv
 from ff3imp.lectores.galicia_xlsx import GaliciaXlsx
 from ff3imp.lectores.mp_csv import MPCsv
 from ff3imp.lectores.mp_mastercard_pdf import MPMastercardPDF
+from ff3imp.lectores.payoneer_csv import PayoneerCsv
 from ff3imp.lectores.visa_galicia_v1 import VisaGaliciaV1
 from ff3imp.lectores.visa_galicia_v2 import VisaGaliciaV2
 from ff3imp.lectores.visa_nacion import VisaNacion
@@ -42,7 +43,7 @@ LECTORES_PDF: tuple[LectorPDF, ...] = (
     MPMastercardPDF(),
 )
 LECTORES_XLSX: tuple[Lector[Tabla], ...] = (GaliciaXlsx(),)
-LECTORES_CSV: tuple[Lector[str], ...] = (BNACsv(), MPCsv())
+LECTORES_CSV: tuple[Lector[str], ...] = (BNACsv(), MPCsv(), PayoneerCsv())
 
 
 class FormatoDesconocido(Exception):

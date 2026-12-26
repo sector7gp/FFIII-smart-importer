@@ -48,7 +48,12 @@ usuarios:
       nacion_ca:
         { ff3_id: null, moneda: ARS, formato: bna_csv, identificadores: [] }
       payoneer:
-        { ff3_id: null, moneda: USD, formato: payoneer_csv, identificadores: [] }
+        ff3_id: null
+        moneda: USD
+        formato: payoneer_csv
+        identificadores: []
+        transferencias:
+          - { match: "^WITHDRAWAL TO", cuenta: galicia_ca_usd }
       fima: # solo como contraparte de transferencias
         { ff3_id: null, moneda: ARS, formato: null }
   usuario2:
