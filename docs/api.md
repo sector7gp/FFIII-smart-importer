@@ -1,4 +1,4 @@
-# Contrato de la API — v0.3
+# Contrato de la API — v0.4
 
 Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
 
@@ -17,7 +17,7 @@ Los datos de los ejemplos son ficticios.
 | GET | [`/api/subidas`](#get-apisubidas) | Historial |
 | GET | [`/api/subidas/{id}`](#get-apisubidasid) | Estado de una subida |
 | DELETE | [`/api/subidas/{id}`](#delete-apisubidasid) | Descarta una subida no cargada |
-| POST | [`/api/subidas/{id}/cuenta`](#post-apisubidasidcuenta) | Asigna la cuenta |
+| POST | [`/api/subidas/{id}/cuenta`](#post-apisubidasidcuenta) | Asigna o cambia la cuenta |
 | GET | [`/api/subidas/{id}/plan`](#get-apisubidasidplan) | Movimientos para revisar |
 | PATCH | [`/api/subidas/{id}/movimientos/{mid}`](#patch-apisubidasidmovimientosmid) | Corrige un movimiento |
 | POST | [`/api/subidas/{id}/cargar`](#post-apisubidasidcargar) | Carga en Firefly |
@@ -89,7 +89,8 @@ La misma forma en todos los endpoints que devuelven subidas.
 | `motivo_rechazo` | objeto \| `null` | `{codigo, mensaje}`, solo si `estado` es `rechazado` |
 | `formato` | texto \| `null` | Lector detectado; `null` si no se reconoció |
 | `cuenta` | texto \| `null` | `clave` de [`/api/cuentas`](#get-apicuentas) |
-| `cuentas_posibles` | lista de texto | Claves para elegir cuando `estado` es `requiere_cuenta`; si no, `[]` |
+| `cuenta_asignada_por` | texto \| `null` | Cómo se asignó la cuenta; ver abajo. `null` si no tiene, o si se asignó antes de la v0.4 |
+| `cuentas_posibles` | lista de texto | Claves que acepta [`POST /cuenta`](#post-apisubidasidcuenta); `[]` si no hay nada para elegir. Ver abajo |
 | `periodo` | objeto \| `null` | `{desde, hasta}`, fechas inclusive |
 | `control_saldo` | lista \| `null` | Un control por moneda; `null` si el archivo no se leyó o no trae saldos |
 | `resumen` | [Resumen](#resumen) \| `null` | `null` hasta que se pide el plan por primera vez |
@@ -106,13 +107,29 @@ detectando → requiere_cuenta → listo_para_revisar ⇄ cargando → cargado
 | Estado | Qué significa | Qué se puede hacer |
 |---|---|---|
 | `detectando` | Se está leyendo el archivo | Esperar |
-| `requiere_cuenta` | No se pudo saber la cuenta | Asignar cuenta, descartar |
-| `listo_para_revisar` | Leído y con cuenta | Ver plan, corregir, cargar, descartar |
+| `requiere_cuenta` | Hay más de una cuenta posible | Asignar cuenta, descartar |
+| `listo_para_revisar` | Leído y con cuenta | Ver plan, corregir, cambiar la cuenta, cargar, descartar |
 | `cargando` | Se está cargando en Firefly | Ver plan, esperar |
 | `cargado` | Todo cargado | Ver plan |
 | `rechazado` | No se puede cargar | Descartar |
 
-Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar`. Una carga con errores vuelve de `cargando` a `listo_para_revisar`, y una subida cuyo [lote](#lote) se deshizo, también.
+Si la cuenta se asigna sola, pasa directo de `detectando` a `listo_para_revisar`. Una carga con errores vuelve de `cargando` a `listo_para_revisar`, y una subida cuyo [lote](#lote) se deshizo, también.
+
+**`cuenta_asignada_por`**
+
+| Valor | Cuándo |
+|---|---|
+| `identificador` | El archivo nombra una tarjeta o un identificador de la cuenta |
+| `formato` | El archivo no dice de qué cuenta es, y es la única compatible del usuario. Conviene mostrarlo: podría ser de otra persona |
+| `usuario` | La eligió el usuario |
+
+**`cuentas_posibles`**
+
+- En `requiere_cuenta`, las cuentas para elegir. Puede ser una sola, si el archivo también coincide con una cuenta del otro usuario.
+- En `listo_para_revisar`, las cuentas compatibles, incluida la actual, si hay más de una y todavía no se cargó ningún movimiento. Si no, `[]`: la cuenta no se puede cambiar.
+- En los demás estados, `[]`.
+
+Una cuenta es compatible si acepta el formato, es de la moneda del archivo y no contradice la tarjeta que nombra.
 
 **`motivo_rechazo.codigo`**
 
@@ -121,7 +138,7 @@ Si la cuenta se detecta sola, pasa directo de `detectando` a `listo_para_revisar
 | `formato_desconocido` | Ningún lector reconoce el archivo |
 | `archivo_ilegible` | Se reconoció el formato, pero no se pudo leer |
 | `cuenta_de_otro_usuario` | El archivo es de una cuenta del otro usuario |
-| `sin_cuenta_para_formato` | El usuario no tiene ninguna cuenta que acepte ese formato |
+| `sin_cuenta_para_formato` | El usuario no tiene ninguna cuenta compatible: que acepte ese formato, en la moneda del archivo y con la tarjeta que nombra |
 | `saldo_no_cierra` | El control de saldo no cierra al centavo; `control_saldo` muestra la diferencia |
 
 **`formato`**: `visa_galicia_v1`, `visa_galicia_v2`, `visa_nacion`, `mp_mastercard_pdf`, `galicia_xlsx`, `bna_csv`, `mp_csv`, `payoneer_csv`.
@@ -247,6 +264,7 @@ Sin cuerpo. `204`, sin cuerpo, y borra la cookie.
     { "clave": "galicia_ca", "nombre": "Caja de ahorro Galicia", "moneda": "ARS", "formatos": ["galicia_xlsx"] },
     { "clave": "visa_galicia", "nombre": "Visa Galicia", "moneda": "ARS", "formatos": ["visa_galicia_v1", "visa_galicia_v2"] },
     { "clave": "mp_cuenta", "nombre": "Mercado Pago", "moneda": "ARS", "formatos": ["mp_csv"] },
+    { "clave": "mp_ahorro", "nombre": "Mercado Pago ahorro", "moneda": "ARS", "formatos": ["mp_csv"] },
     { "clave": "payoneer", "nombre": "Payoneer", "moneda": "USD", "formatos": ["payoneer_csv"] },
     { "clave": "fima", "nombre": "Fondo Fima", "moneda": "ARS", "formatos": [] }
   ]
@@ -285,7 +303,7 @@ Errores: `502 firefly_error`.
 
 `201`, con una subida por archivo y en el mismo orden. Responde cuando terminó la detección, así que lo normal es no recibir `detectando`; si llega, consultar [`GET /api/subidas/{id}`](#get-apisubidasid).
 
-El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archivo de otro usuario y saldo que no cierra.
+El ejemplo muestra los cinco casos: cuenta detectada, cuenta por elegir, archivo de otro usuario, saldo que no cierra y cuenta asignada por formato.
 
 ```json
 {
@@ -298,6 +316,7 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
       "motivo_rechazo": null,
       "formato": "visa_galicia_v2",
       "cuenta": "visa_galicia",
+      "cuenta_asignada_por": "identificador",
       "cuentas_posibles": [],
       "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
       "control_saldo": [
@@ -330,7 +349,8 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
       "motivo_rechazo": null,
       "formato": "mp_csv",
       "cuenta": null,
-      "cuentas_posibles": ["mp_cuenta"],
+      "cuenta_asignada_por": null,
+      "cuentas_posibles": ["mp_cuenta", "mp_ahorro"],
       "periodo": null,
       "control_saldo": null,
       "resumen": null,
@@ -348,6 +368,7 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
       },
       "formato": "visa_nacion",
       "cuenta": null,
+      "cuenta_asignada_por": null,
       "cuentas_posibles": [],
       "periodo": null,
       "control_saldo": null,
@@ -366,6 +387,7 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
       },
       "formato": "visa_galicia_v2",
       "cuenta": "visa_galicia",
+      "cuenta_asignada_por": "identificador",
       "cuentas_posibles": [],
       "periodo": { "desde": "2026-10-23", "hasta": "2026-11-19" },
       "control_saldo": [
@@ -384,6 +406,31 @@ El ejemplo muestra los cuatro casos: cuenta detectada, cuenta por elegir, archiv
         "creada": "2026-12-19T18:02:00-03:00",
         "estado": "rechazado"
       },
+      "resultado": null
+    },
+    {
+      "id": "s_a5",
+      "archivo": "extracto_galicia.xlsx",
+      "creada": "2026-12-20T10:15:04-03:00",
+      "estado": "listo_para_revisar",
+      "motivo_rechazo": null,
+      "formato": "galicia_xlsx",
+      "cuenta": "galicia_ca",
+      "cuenta_asignada_por": "formato",
+      "cuentas_posibles": [],
+      "periodo": { "desde": "2026-12-01", "hasta": "2026-12-18" },
+      "control_saldo": [
+        {
+          "moneda": "ARS",
+          "saldo_anterior": "80000.00",
+          "movimientos": "-15500.00",
+          "saldo_actual": "64500.00",
+          "diferencia": "0.00",
+          "cierra": true
+        }
+      ],
+      "resumen": null,
+      "subida_anterior": null,
       "resultado": null
     }
   ]
@@ -411,6 +458,7 @@ Historial del usuario, de la más nueva a la más vieja, sin paginar. Incluye la
       "motivo_rechazo": null,
       "formato": "visa_galicia_v2",
       "cuenta": "visa_galicia",
+      "cuenta_asignada_por": "identificador",
       "cuentas_posibles": [],
       "periodo": { "desde": "2026-09-25", "hasta": "2026-10-22" },
       "control_saldo": [
@@ -473,6 +521,7 @@ El ejemplo se cargó, se deshizo y se volvió a cargar.
   "motivo_rechazo": null,
   "formato": "visa_galicia_v2",
   "cuenta": "visa_galicia",
+  "cuenta_asignada_por": "identificador",
   "cuentas_posibles": [],
   "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
   "control_saldo": [
@@ -537,13 +586,15 @@ Errores: `404 no_encontrado`, `409 estado_invalido` si está en `cargando` o `ca
 
 ### `POST /api/subidas/{id}/cuenta`
 
-Solo en `requiere_cuenta`. La cuenta tiene que ser una de `cuentas_posibles`.
+Asigna la cuenta en `requiere_cuenta` o la cambia en `listo_para_revisar`. Tiene que ser una de `cuentas_posibles`; `cuenta_asignada_por` pasa a `usuario`.
+
+Cambiarla borra el plan con sus correcciones: `resumen` y `resultado` vuelven a `null` y el plan se arma de nuevo al pedirlo. Conviene avisarlo si `resumen` no es `null`. Elegir la misma cuenta no borra nada.
 
 ```json
 { "cuenta": "mp_cuenta" }
 ```
 
-`200`: la [Subida](#subida) actualizada. Recién ahora se lee el archivo, así que puede quedar en `listo_para_revisar` o en `rechazado`.
+`200`: la [Subida](#subida) actualizada. El control de saldo se hace con la cuenta elegida, así que puede quedar en `listo_para_revisar` o en `rechazado`.
 
 ```json
 {
@@ -554,7 +605,8 @@ Solo en `requiere_cuenta`. La cuenta tiene que ser una de `cuentas_posibles`.
   "motivo_rechazo": null,
   "formato": "mp_csv",
   "cuenta": "mp_cuenta",
-  "cuentas_posibles": [],
+  "cuenta_asignada_por": "usuario",
+  "cuentas_posibles": ["mp_cuenta", "mp_ahorro"],
   "periodo": { "desde": "2026-12-01", "hasta": "2026-12-19" },
   "control_saldo": null,
   "resumen": null,
@@ -563,7 +615,7 @@ Solo en `requiere_cuenta`. La cuenta tiene que ser una de `cuentas_posibles`.
 }
 ```
 
-Errores: `404 no_encontrado`, `409 estado_invalido`, `409 cuenta_no_coincide` (la subida sigue en `requiere_cuenta`), `422 validacion` si no está en `cuentas_posibles`.
+Errores: `404 no_encontrado`, `409 estado_invalido` en cualquier otro estado, o si ya se cargó alguno de sus movimientos, `409 cuenta_no_coincide` (la subida no cambia), `422 validacion` si no está en `cuentas_posibles`.
 
 ```json
 {
@@ -595,6 +647,7 @@ La primera vez busca duplicados en Firefly y categoriza, así que puede tardar v
     "motivo_rechazo": null,
     "formato": "visa_galicia_v2",
     "cuenta": "visa_galicia",
+    "cuenta_asignada_por": "identificador",
     "cuentas_posibles": [],
     "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
     "control_saldo": [
@@ -841,6 +894,7 @@ Antes de cada alta se vuelve a controlar que no esté en Firefly; lo que aparezc
   "motivo_rechazo": null,
   "formato": "visa_galicia_v2",
   "cuenta": "visa_galicia",
+  "cuenta_asignada_por": "identificador",
   "cuentas_posibles": [],
   "periodo": { "desde": "2026-11-20", "hasta": "2026-12-17" },
   "control_saldo": [
@@ -889,6 +943,13 @@ Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo
 _Ninguno._
 
 ## Changelog
+
+### v0.4 — 2026-12-26
+
+- Si el archivo no dice de qué cuenta es y hay una sola compatible, se asigna sin preguntar. `requiere_cuenta` queda para cuando hay más de una.
+- Campo nuevo en la Subida: `cuenta_asignada_por`.
+- `POST /api/subidas/{id}/cuenta` también cambia la cuenta en `listo_para_revisar`, mientras no se haya cargado nada. Para eso, `cuentas_posibles` puede venir con datos en ese estado.
+- Ningún campo cambia de nombre ni de tipo.
 
 ### v0.3 — 2026-12-26
 
