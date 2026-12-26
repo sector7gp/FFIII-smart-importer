@@ -1,6 +1,7 @@
 """Firefly III en memoria, detrás de un transporte mock."""
 
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -67,7 +68,9 @@ class FireflyFalso:
                 and desde <= t["date"][:10] <= hasta
             ]
         else:
-            etiqueta = req.url.params["query"].removeprefix('tag_is:"').removesuffix('"')
+            m = re.fullmatch(r'tag_is:"(.+)" created_at_after:"[\d-]{10}"', req.url.params["query"])
+            assert m, "sin la fecha, Firefly tarda minutos"
+            etiqueta = m[1]
             filas = [t for t in self.transacciones if etiqueta in t["tags"]]
         datos = [{"id": t["id"], "attributes": {"transactions": [t]}} for t in filas]
         return self._pagina(datos)

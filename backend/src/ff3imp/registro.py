@@ -62,6 +62,17 @@ class Registro:
                 (lote_id, ff3_id, external_id),
             )
 
+    def vigentes(self, usuario: str) -> dict[str, str]:
+        """`external_id` → id de Firefly de lo que cargó el usuario y no se revirtió."""
+        with conexion(self._ruta, ESQUEMA) as con:
+            return dict(
+                con.execute(
+                    "SELECT external_id, ff3_id FROM lote_transacciones"
+                    " JOIN lotes ON id = lote_id WHERE usuario = ? AND NOT borrada",
+                    (usuario,),
+                ).fetchall()
+            )
+
     def lote(self, lote_id: str, usuario: str) -> Lote | None:
         """El lote, solo si es de ese usuario."""
         with conexion(self._ruta, ESQUEMA) as con:

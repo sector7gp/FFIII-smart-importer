@@ -19,7 +19,7 @@ class Deteccion(BaseModel):
 
 
 def detectar(
-    lote: LotePorFuente, texto: str, usuario: str, usuarios: Mapping[str, Usuario]
+    lote: LotePorFuente, identidad: str, usuario: str, usuarios: Mapping[str, Usuario]
 ) -> Deteccion:
     """Busca la cuenta entre las que aceptan el formato, de todos los usuarios.
 
@@ -35,7 +35,7 @@ def detectar(
     tarjetas = _tarjetas(lote)
     pruebas: tuple[Callable[[Cuenta], bool], ...] = (
         lambda c: bool(tarjetas & set(c.tarjetas)),
-        lambda c: not contradice(lote, c) and any(_figura(i, texto) for i in c.identificadores),
+        lambda c: not contradice(lote, c) and any(figura(i, identidad) for i in c.identificadores),
     )
     for coincide in pruebas:
         encontradas = [(n, clave) for n, clave, cuenta in candidatas if coincide(cuenta)]
@@ -57,7 +57,9 @@ def detectar(
 
 
 def contradice(lote: LotePorFuente, cuenta: Cuenta) -> bool:
-    """El archivo nombra tarjetas y ninguna es de la cuenta."""
+    """El archivo es de otra moneda, o nombra tarjetas y ninguna es de la cuenta."""
+    if not lote.es_tarjeta and cuenta.moneda not in lote.saldos:
+        return True
     del_archivo = _tarjetas(lote)
     return bool(del_archivo and cuenta.tarjetas and not del_archivo & set(cuenta.tarjetas))
 
@@ -66,7 +68,7 @@ def _tarjetas(lote: LotePorFuente) -> set[str]:
     return {m.tarjeta for m in lote.movimientos if m.tarjeta}
 
 
-def _figura(identificador: str, texto: str) -> bool:
+def figura(identificador: str, texto: str) -> bool:
     """Lo busca entero y sin importar los separadores: 20-12345678-9 y 20123456789 son iguales."""
     caracteres = [re.escape(c) for c in identificador if c.isalnum()]
     if not caracteres:

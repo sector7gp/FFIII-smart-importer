@@ -7,7 +7,7 @@ from firefly_falso import FIXTURES
 
 from ff3imp.api import crear_app
 from ff3imp.config import cargar_config
-from ff3imp.deteccion import _figura
+from ff3imp.deteccion import figura
 from ff3imp.lectores.base import FaltaPdftotext
 
 CUENTAS = """
@@ -138,7 +138,7 @@ def test_se_asigna_por_un_identificador_con_otro_formato(cliente):
 
 
 @pytest.mark.parametrize(
-    ("identificador", "texto", "figura"),
+    ("identificador", "texto", "esperado"),
     [
         ("20-00000000-1", "CUIT 20000000001.", True),
         ("0000123", "N° Cuenta: 0000123", True),
@@ -149,8 +149,8 @@ def test_se_asigna_por_un_identificador_con_otro_formato(cliente):
         ("--", "a--b", False),
     ],
 )
-def test_figura_un_identificador(identificador, texto, figura):
-    assert _figura(identificador, texto) == figura
+def test_figura_un_identificador(identificador, texto, esperado):
+    assert figura(identificador, texto) == esperado
 
 
 def test_archivo_de_otro_usuario(cliente):

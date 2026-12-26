@@ -23,7 +23,9 @@ from ff3imp.plan import Plan
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 OpcionUsuario = Annotated[str, typer.Option("--user", help="Usuario de cuentas.yaml.")]
-Archivo = Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="Resumen en PDF.")]
+Archivo = Annotated[
+    Path, typer.Argument(exists=True, dir_okay=False, help="Resumen o extracto (PDF, xlsx o CSV).")
+]
 OpcionCuenta = Annotated[
     str | None, typer.Option(help="Clave de la cuenta, si más de una acepta el formato.")
 ]
@@ -82,7 +84,7 @@ def plan(
     anio: OpcionAnio = None,
     todos: Annotated[bool, typer.Option(help="Muestra también los duplicados.")] = False,
 ) -> None:
-    """Muestra qué se cargaría de un resumen. No escribe nada en Firefly."""
+    """Muestra qué se cargaría de un archivo. No escribe nada en Firefly."""
     with _errores():
         p = servicio.preparar_plan(cargar_config(), user, archivo, cuenta=cuenta, anio=anio)
     _mostrar_plan(p, todos)
@@ -96,7 +98,7 @@ def push(
     anio: OpcionAnio = None,
     yes: Annotated[bool, typer.Option("--yes", help="No pide confirmación.")] = False,
 ) -> None:
-    """Carga en Firefly los movimientos nuevos de un resumen, después de mostrar el plan."""
+    """Carga en Firefly los movimientos nuevos de un archivo, después de mostrar el plan."""
     with _errores():
         config: Config = cargar_config()
         p = servicio.preparar_plan(config, user, archivo, cuenta=cuenta, anio=anio)

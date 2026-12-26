@@ -10,7 +10,7 @@ from ff3imp.lectores import (
     LECTORES_PDF,
     ErrorLectura,
     FormatoDesconocido,
-    leer_pdf,
+    leer_archivo,
     reconocer,
 )
 from ff3imp.lectores.base import a_decimal, fecha, mes, texto_de_pdf
@@ -27,7 +27,7 @@ def texto(formato):
 
 def leer(formato, archivo="resumen-2026.pdf"):
     contenido = texto(formato)
-    return reconocer(contenido).leer(contenido, archivo)
+    return reconocer(contenido, LECTORES_PDF).leer(contenido, archivo)
 
 
 def filas(movimientos):
@@ -52,7 +52,7 @@ def test_cierra_contra_su_total(formato):
 @pytest.mark.parametrize("formato", FORMATOS)
 def test_si_falta_una_linea_no_cierra(formato):
     contenido = "\n".join(li for li in texto(formato).splitlines() if "EJEMPLO  " not in li)
-    lote = reconocer(contenido).leer(contenido, "resumen-2026.pdf")
+    lote = reconocer(contenido, LECTORES_PDF).leer(contenido, "resumen-2026.pdf")
     assert not all(c.cierra for c in controlar_saldo(lote))
 
 
@@ -140,19 +140,19 @@ def test_anio_de_un_cierre_del_27_de_octubre(archivo, hoy, esperado):
 
 def test_mp_el_anio_explicito_tiene_prioridad():
     contenido = texto("mp_mastercard_pdf")
-    lote = reconocer(contenido).leer(contenido, "resumen-2026.pdf", 2024)
+    lote = reconocer(contenido, LECTORES_PDF).leer(contenido, "resumen-2026.pdf", 2024)
     assert lote.periodo.cierre_actual.year == 2024
 
 
 def test_formato_desconocido():
     with pytest.raises(FormatoDesconocido):
-        reconocer("otra cosa")
+        reconocer("otra cosa", LECTORES_PDF)
 
 
 @pytest.mark.parametrize("formato", FORMATOS)
 def test_sin_total_es_un_error_de_lectura(formato):
     contenido = texto(formato)
-    lector = reconocer(contenido)
+    lector = reconocer(contenido, LECTORES_PDF)
     for total in ("SALDO ACTUAL", "TOTAL A PAGAR", "Total a pagar"):
         contenido = contenido.replace(total, "")
     with pytest.raises(ErrorLectura):
@@ -201,7 +201,7 @@ def _pdf(contenido: str) -> bytes:
 def test_lee_un_pdf_de_verdad(tmp_path):
     ruta = tmp_path / "-resumen.pdf"
     ruta.write_bytes(_pdf(texto("visa_nacion").replace("(", "").replace(")", "")))
-    lote = leer_pdf(ruta)
+    lote = leer_archivo(ruta)
     assert (lote.fuente, lote.archivo, len(lote.movimientos)) == ("visa_nacion", "-resumen.pdf", 3)
     assert all(c.cierra for c in controlar_saldo(lote))
 

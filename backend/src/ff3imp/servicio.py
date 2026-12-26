@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import secrets
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
@@ -29,14 +30,20 @@ from ff3imp.ff3 import (
     RechazoFF3,
     TransaccionFF3,
 )
-from ff3imp.lectores import ErrorLectura, FormatoDesconocido, leer_pdf
+from ff3imp.lectores import ErrorLectura, FormatoDesconocido, leer_archivo
 from ff3imp.lectores.base import FaltaPdftotext
 from ff3imp.modelo import LotePorFuente, Moneda, Movimiento
 from ff3imp.normalizar import ErrorSaldo, controlar_saldo
-from ff3imp.plan import AJUSTE, Plan, armar_plan, rango, verificar_contrapartes
+from ff3imp.plan import (
+    AJUSTE,
+    POSIBLE_TRANSFERENCIA,
+    Plan,
+    armar_plan,
+    rango,
+    verificar_contrapartes,
+)
 from ff3imp.registro import Lote, Registro
 from ff3imp.revision import (
-    POSIBLE_TRANSFERENCIA,
     DatosInvalidos,
     con_ajuste,
     corregir,
@@ -162,10 +169,11 @@ def preparar_plan(
     """Lee el archivo y lo compara con Firefly. No escribe nada."""
     with _cliente(config, usuario, transporte) as ff3:
         datos = config.usuarios[usuario]
-        lote = leer_pdf(archivo, anio)
+        lote = leer_archivo(archivo, anio)
         clave = _elegir_cuenta(datos, lote.fuente, cuenta)
         plan = _comparar(config, usuario, clave, lote, ff3)
-    verificar_contrapartes(plan)
+    if lote.es_tarjeta:  # en una cuenta, el plan sirve para ver cuáles son
+        verificar_contrapartes(plan)
     return plan
 
 
@@ -182,6 +190,9 @@ def _comparar(
         confirmadas = {k: c for k, c in confirmadas.items() if c in categorias}
     existentes, ids = _en_firefly(config, usuario, clave, lote, ff3)
     plan = armar_plan(lote, usuario, clave, config.usuarios[usuario], existentes, ids)
+    if movidas := _movidas(config, usuario, plan.nuevos, ff3):
+        ids |= movidas
+        plan = armar_plan(lote, usuario, clave, config.usuarios[usuario], existentes, ids)
     filas = []
     for f in plan.filas:
         m, origen = categorizar(f.movimiento, reglas, confirmadas)
@@ -192,11 +203,31 @@ def _comparar(
 def _en_firefly(
     config: Config, usuario: str, clave: str, lote: LotePorFuente, ff3: ClienteFF3
 ) -> tuple[list[TransaccionFF3], set[str]]:
-    """Lo que tiene la cuenta en las fechas del lote, y los ids de todo lo que cargó ff3imp."""
+    """Lo que tiene la cuenta en las fechas del lote, y los ids de lo que cargó ff3imp ahí."""
     ff3_id = config.usuarios[usuario].cuentas[clave].ff3_id
     if ff3_id is None:
         raise ErrorConfig(f"Falta el ff3_id de {clave} en cuentas.yaml.")
-    return ff3.transacciones(ff3_id, *rango(lote)), ff3.external_ids(ETIQUETA)
+    existentes = ff3.transacciones(ff3_id, *rango(lote))
+    return existentes, {
+        t.external_id for t in existentes if t.external_id and ETIQUETA in t.etiquetas
+    }
+
+
+def _movidas(
+    config: Config, usuario: str, nuevos: Iterable[Movimiento], ff3: ClienteFF3
+) -> set[str]:
+    """De los que parecen nuevos, los que siguen en Firefly con otra fecha o en otra cuenta."""
+    vigentes = _registro(config).vigentes(usuario)
+    movidas = set()
+    for m in nuevos:
+        if m.external_id not in vigentes:
+            continue
+        try:
+            if ff3.tiene_etiqueta(vigentes[m.external_id], ETIQUETA):
+                movidas.add(m.external_id)
+        except NoExisteFF3:
+            pass  # la borraron en Firefly: se puede volver a cargar
+    return movidas
 
 
 def cargar(
@@ -210,6 +241,7 @@ def cargar(
     nuevos = plan.nuevos
     if not nuevos:
         return ResultadoCarga(lote=None, cargados=0, errores=[], sin_intentar=0)
+    verificar_contrapartes(plan)
     datos = config.usuarios[plan.usuario]
     # Se arman antes de abrir el lote, para que un error de configuración no deje uno vacío.
     for m in nuevos:
@@ -254,7 +286,9 @@ def preparar_rollback(
     if subida and ver_subida(config, usuario, subida).estado == "cargando":
         raise ErrorConfig("Hay una carga en curso de esa subida: esperá a que termine.")
     with _cliente(config, usuario, transporte) as ff3:
-        en_firefly = ff3.ids_con_etiqueta(etiqueta_de(lote_id))
+        en_firefly = ff3.ids_con_etiqueta(
+            etiqueta_de(lote_id), creadas_desde=lote.creado.date() - timedelta(days=1)
+        )
     return PlanRollback(
         lote=lote,
         a_borrar=[i for i in lote.pendientes if i in en_firefly],
@@ -480,6 +514,8 @@ def _cargar_pendientes(
     assert lote is not None and clave is not None
     with _cliente(config, usuario, transporte) as ff3:
         existentes, ids = _en_firefly(config, usuario, clave, lote, ff3)
+        pendientes = [f.movimiento for f in repo.filas(usuario, id_) or [] if f.pendiente]
+        ids |= _movidas(config, usuario, pendientes, ff3)
         with repo.edicion(usuario, id_) as e:
             filas = recontrolar(e.filas or [], existentes, ids)
             e.filas = filas = con_ajuste(filas, lote, usuario, clave, datos.cuentas[clave])
@@ -561,13 +597,9 @@ def _detectar(
 ) -> tuple[Subida, LotePorFuente | None]:
     formato = None
     try:
-        with ruta.open("rb") as f:
-            if b"%PDF-" not in f.read(1024):
-                raise FormatoDesconocido("Formato no reconocido.")
-        texto = lectores.texto_de_pdf(ruta)
-        lector = lectores.reconocer(texto)
-        formato = lector.formato
-        lote = lector.leer(texto, subida.archivo)
+        abierto = lectores.abrir(ruta)
+        formato = abierto.formato
+        lote = abierto.leer(subida.archivo)
     except FaltaPdftotext:
         raise
     except FormatoDesconocido as e:
@@ -578,7 +610,7 @@ def _detectar(
         mensaje = "El archivo tiene datos que no se pudieron interpretar."
         return _rechazada(subida, "archivo_ilegible", mensaje, formato=formato), None
 
-    d = detectar(lote, texto, usuario, config.usuarios)
+    d = detectar(lote, abierto.identidad, usuario, config.usuarios)
     subida = subida.model_copy(update={"formato": formato})
     if d.ajena:
         # Sin el lote: de un archivo ajeno no se guarda lo leído.
@@ -592,6 +624,8 @@ def _detectar(
     acepta = any(formato in c.formato for c in config.usuarios[usuario].cuentas.values())
     mensaje = (
         "La tarjeta del resumen no está en ninguna de tus cuentas."
+        if acepta and lote.es_tarjeta
+        else "No tenés ninguna cuenta en esa moneda para este formato."
         if acepta
         else f"No tenés ninguna cuenta que acepte el formato {formato}."
     )
@@ -601,9 +635,12 @@ def _detectar(
 def _con_cuenta(subida: Subida, lote: LotePorFuente, cuenta: str) -> Subida:
     """La subida ya leída: lista para revisar, o rechazada si el saldo no cierra."""
     controles = controlar_saldo(lote)
-    periodo = lote.periodo and PeriodoSubida(
-        desde=lote.periodo.cierre_anterior + timedelta(days=1), hasta=lote.periodo.cierre_actual
-    )
+    if lote.periodo:
+        desde = lote.periodo.cierre_anterior + timedelta(days=1)
+        periodo = PeriodoSubida(desde=desde, hasta=lote.periodo.cierre_actual)
+    else:
+        fechas = [m.fecha for m in lote.movimientos]
+        periodo = PeriodoSubida(desde=min(fechas), hasta=max(fechas)) if fechas else None
     subida = subida.model_copy(
         update={
             "estado": "listo_para_revisar",
