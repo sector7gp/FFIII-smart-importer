@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "vite --mode api",
+    "api:tipos": "npx --yes openapi-typescript@7.13.0 http://localhost:8000/openapi.json -o src/api/generado.ts",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",

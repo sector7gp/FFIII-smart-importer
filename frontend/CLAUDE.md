@@ -2,6 +2,7 @@
 
 - Leé `docs/agents/AGENT_FRONT.md` antes de empezar.
 - React + TypeScript + Vite. Cliente de API generado desde `/openapi.json` del backend (no escribir fetch a mano).
+- Los tipos de `src/api/generado.ts` no se editan: con el backend corriendo en el puerto 8000, `npm run api:tipos`. Lo que el backend todavía no publica está a mano en `src/api/esquema.ts`.
 - Mientras el endpoint no exista, usar mocks (MSW) con la forma exacta de `docs/api.md`.
 - Mocks con datos ficticios: nada de nombres, CUIT, cuentas o tarjetas reales.
 - No guardar tokens ni datos financieros en localStorage/sessionStorage; la sesión es la cookie del backend.

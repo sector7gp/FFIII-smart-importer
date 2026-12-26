@@ -1,8 +1,14 @@
-// Provisorio: docs/api.md v0.2 escrito a mano, solo con los endpoints que ya se usan.
-// Tiene la forma que genera openapi-typescript: se reemplaza por el archivo generado
-// cuando el backend publique /openapi.json.
+// Tipos de la API. Los de los endpoints que ya existen salen de `generado.ts` (`npm run api:tipos`);
+// los demás están escritos a mano según docs/api.md v0.2, con la misma forma. Cuando el backend
+// publica un endpoint, se regenera el archivo y se borra de acá su versión a mano.
+import type { components, paths as Generados } from './generado'
 
-export type Moneda = 'ARS' | 'USD'
+type Esquemas = components['schemas']
+
+export type Cuenta = Esquemas['CuentaUsuario']
+export type Categoria = Esquemas['CategoriaFF3']
+export type CuerpoError = Esquemas['RespuestaError']
+export type Moneda = Cuenta['moneda']
 
 export type EstadoSubida =
   | 'detectando'
@@ -11,13 +17,6 @@ export type EstadoSubida =
   | 'cargando'
   | 'cargado'
   | 'rechazado'
-
-export interface Cuenta {
-  clave: string
-  nombre: string
-  moneda: Moneda
-  formatos: string[]
-}
 
 export interface ControlSaldo {
   moneda: Moneda
@@ -61,11 +60,6 @@ export interface Subida {
   resultado: Resultado | null
 }
 
-export interface Categoria {
-  id: string
-  nombre: string
-}
-
 export interface Movimiento {
   id: string
   fecha: string
@@ -93,10 +87,6 @@ export interface CambioMovimiento {
   contraparte?: string | null
 }
 
-export interface CuerpoError {
-  error: { codigo: string; mensaje: string; detalle: Record<string, unknown> }
-}
-
 interface Json<T> {
   content: { 'application/json': T }
 }
@@ -105,33 +95,9 @@ interface SinContenido {
   content?: never
 }
 
-export interface paths {
-  '/api/auth/login': {
-    post: {
-      requestBody: Json<{ usuario: string; password: string }>
-      responses: { 200: Json<{ usuario: string }>; default: Json<CuerpoError> }
-    }
-  }
-  '/api/auth/logout': {
-    post: {
-      responses: { 204: SinContenido; default: Json<CuerpoError> }
-    }
-  }
-  '/api/me': {
-    get: {
-      responses: { 200: Json<{ usuario: string }>; default: Json<CuerpoError> }
-    }
-  }
-  '/api/cuentas': {
-    get: {
-      responses: { 200: Json<{ cuentas: Cuenta[] }>; default: Json<CuerpoError> }
-    }
-  }
-  '/api/categorias': {
-    get: {
-      responses: { 200: Json<{ categorias: Categoria[] }>; default: Json<CuerpoError> }
-    }
-  }
+export type paths = Generados & Pendientes
+
+interface Pendientes {
   '/api/subidas': {
     get: {
       responses: { 200: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
