@@ -3,7 +3,8 @@
 - Leé `docs/agents/AGENT_BACK.md` antes de empezar.
 - Python 3.12. Correr tests con `pytest`. Formato con `ruff format`, lint con `ruff check`.
 - Nunca hacer POST a Firefly ni llamar a la API de Anthropic en tests: usar transporte mock.
-- No hay Firefly III de prueba: se trabaja sobre el real (decisión del dueño, 25/12/2026). Leer está permitido. Cada carga necesita el OK del dueño y todo lo que se inserta lleva etiqueta.
+- No hay Firefly III de prueba: se trabaja sobre el real (decisión del dueño, 25/12/2026), con su usuario real. Leer está permitido (GET, `accounts`, `categories`, `plan`). Escribir (`push`, `cargar`, `rollback` o cualquier POST/PUT/DELETE) solo con el OK explícito del dueño para esa carga.
+- Toda transacción creada lleva los tags `ff3imp` y `ff3imp:<lote_id>` (PLAN.md §10.1).
 - Los lectores PDF necesitan `pdftotext` (paquete poppler).
 - Haiku solo categoriza lo que no resolvieron `reglas.yaml` ni la caché; nunca crea categorías ni pisa una entrada confirmada.
 - `push` (CLI) siempre corre primero el plan y pide confirmación salvo `--yes`.
