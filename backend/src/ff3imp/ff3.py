@@ -44,6 +44,11 @@ class TransaccionFF3(BaseModel):
     external_id: str | None
 
 
+class Categorizada(BaseModel):
+    descripcion: str
+    categoria: str
+
+
 class ClienteFF3:
     def __init__(
         self,
@@ -98,6 +103,17 @@ class ClienteFF3:
             return [_transaccion(t, cuenta_id) for t in _partes(filas)]
         except (KeyError, TypeError, ValueError, ArithmeticError):
             raise ErrorFF3("Firefly devolvió datos con un formato inesperado.") from None
+
+    def categorizadas(self, desde: date, hasta: date) -> list[Categorizada]:
+        """Gastos e ingresos que ya tienen categoría, de todas las cuentas."""
+        filas = self._listar("transactions", start=desde.isoformat(), end=hasta.isoformat())
+        return [
+            self._modelo(
+                Categorizada, descripcion=t.get("description"), categoria=t["category_name"]
+            )
+            for t in _partes(filas)
+            if t.get("category_name") and t.get("type") in ("withdrawal", "deposit")
+        ]
 
     def external_ids(self, etiqueta: str) -> set[str]:
         """`external_id` de todo lo que tiene la etiqueta, sin importar la fecha ni la cuenta."""

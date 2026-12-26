@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated
@@ -9,8 +10,9 @@ from typing import Annotated
 import typer
 
 from ff3imp import servicio
+from ff3imp.bootstrap import a_yaml
 from ff3imp.categorizar import SIN_CATEGORIA
-from ff3imp.config import Config, ErrorConfig, cargar_config
+from ff3imp.config import Config, ErrorConfig, buscar_raiz, cargar_config
 from ff3imp.ff3 import ErrorFF3
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido
 from ff3imp.normalizar import ErrorSaldo
@@ -106,6 +108,34 @@ def push(
         typer.echo(f"La carga se cortó: faltaron {r.sin_intentar} movimientos.", err=True)
     if r.errores:
         raise typer.Exit(1)
+
+
+@app.command("bootstrap-rules")
+def bootstrap_rules(
+    user: OpcionUsuario,
+    desde: Annotated[datetime, typer.Option(formats=["%Y-%m-%d"], help="Inicio del historial.")],
+    minimo: Annotated[int, typer.Option(min=1, help="Movimientos mínimos por comercio.")] = 2,
+    salida: Annotated[
+        Path | None, typer.Option(help="Por defecto, data/reglas-propuestas.yaml.")
+    ] = None,
+) -> None:
+    """Propone reglas de categoría a partir del historial de Firefly, para revisar a mano."""
+    with _errores():
+        raiz = buscar_raiz(Path.cwd())
+        # data/ está ignorada por git: las descripciones del historial son datos personales.
+        salida = salida or raiz / "data" / "reglas-propuestas.yaml"
+        if salida.exists():
+            raise ErrorConfig(f"{salida} ya existe: borralo o elegí otro con --salida.")
+        p = servicio.proponer_reglas(
+            cargar_config(raiz), user, desde.date(), date.today(), minimo=minimo
+        )
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        salida.write_text(a_yaml(p, user), "utf-8")
+    typer.echo(f"{len(p.reglas)} reglas propuestas y {len(p.dudosas)} dudosas en {salida}")
+    typer.echo(
+        f"De {p.movimientos} movimientos, las reglas actuales cubren {p.ya_cubiertos};"
+        f" con las propuestas serían {p.cubiertos}."
+    )
 
 
 def _mostrar_plan(p: Plan, todos: bool) -> None:

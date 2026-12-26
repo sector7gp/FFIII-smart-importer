@@ -1,12 +1,13 @@
 """Operaciones del importador. La CLI y la API solo llaman a estas funciones."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import BaseModel
 
+from ff3imp.bootstrap import Propuesta, proponer
 from ff3imp.carga import ETIQUETA, transaccion
 from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
@@ -44,6 +45,21 @@ def listar_categorias(
 ) -> list[CategoriaFF3]:
     with _cliente(config, usuario, transporte) as ff3:
         return ff3.categorias()
+
+
+def proponer_reglas(
+    config: Config,
+    usuario: str,
+    desde: date,
+    hasta: date,
+    *,
+    minimo: int = 2,
+    transporte: httpx.BaseTransport | None = None,
+) -> Propuesta:
+    """Propone reglas a partir de lo ya categorizado en Firefly. No escribe nada."""
+    with _cliente(config, usuario, transporte) as ff3:
+        historial = ff3.categorizadas(desde, hasta)
+    return proponer(historial, config.reglas.get(usuario, []), minimo)
 
 
 def preparar_plan(
