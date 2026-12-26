@@ -34,6 +34,11 @@ OpcionAnio = Annotated[
 ]
 
 
+OpcionRecategorizar = Annotated[
+    bool, typer.Option("--recategorizar", help="Vuelve a consultar lo que Haiku no resolvió.")
+]
+
+
 @contextmanager
 def _errores() -> Iterator[None]:
     try:
@@ -82,11 +87,14 @@ def plan(
     user: OpcionUsuario,
     cuenta: OpcionCuenta = None,
     anio: OpcionAnio = None,
+    recategorizar: OpcionRecategorizar = False,
     todos: Annotated[bool, typer.Option(help="Muestra también los duplicados.")] = False,
 ) -> None:
     """Muestra qué se cargaría de un archivo. No escribe nada en Firefly."""
     with _errores():
-        p = servicio.preparar_plan(cargar_config(), user, archivo, cuenta=cuenta, anio=anio)
+        p = servicio.preparar_plan(
+            cargar_config(), user, archivo, cuenta=cuenta, anio=anio, recategorizar=recategorizar
+        )
     _mostrar_plan(p, todos)
 
 
@@ -96,12 +104,15 @@ def push(
     user: OpcionUsuario,
     cuenta: OpcionCuenta = None,
     anio: OpcionAnio = None,
+    recategorizar: OpcionRecategorizar = False,
     yes: Annotated[bool, typer.Option("--yes", help="No pide confirmación.")] = False,
 ) -> None:
     """Carga en Firefly los movimientos nuevos de un archivo, después de mostrar el plan."""
     with _errores():
         config: Config = cargar_config()
-        p = servicio.preparar_plan(config, user, archivo, cuenta=cuenta, anio=anio)
+        p = servicio.preparar_plan(
+            config, user, archivo, cuenta=cuenta, anio=anio, recategorizar=recategorizar
+        )
         _mostrar_plan(p, todos=False)
         if not p.nuevos:
             typer.echo("No hay nada para cargar.")
@@ -170,19 +181,23 @@ def bootstrap_rules(
         Path | None, typer.Option(help="Por defecto, data/reglas-propuestas.yaml.")
     ] = None,
 ) -> None:
-    """Propone reglas de categoría a partir del historial de Firefly, para revisar a mano."""
+    """Recuerda las categorías del historial de Firefly y propone reglas para revisar a mano."""
     with _errores():
         raiz = buscar_raiz(Path.cwd())
         # data/ está ignorada por git: las descripciones del historial son datos personales.
         salida = salida or raiz / "data" / "reglas-propuestas.yaml"
-        if salida.exists():
-            raise ErrorConfig(f"{salida} ya existe: borralo o elegí otro con --salida.")
         p = servicio.proponer_reglas(
             cargar_config(raiz), user, desde.date(), date.today(), minimo=minimo
         )
-        salida.parent.mkdir(parents=True, exist_ok=True)
-        salida.write_text(a_yaml(p, user), "utf-8")
-    typer.echo(f"{len(p.reglas)} reglas propuestas y {len(p.dudosas)} dudosas en {salida}")
+        existe = salida.exists()  # puede estar a medio revisar
+        if not existe:
+            salida.parent.mkdir(parents=True, exist_ok=True)
+            salida.write_text(a_yaml(p, user), "utf-8")
+    typer.echo("Las categorías del historial quedaron recordadas para las próximas importaciones.")
+    if existe:
+        typer.echo(f"{salida} ya existe y no se cambió: borralo o elegí otro con --salida.")
+    else:
+        typer.echo(f"{len(p.reglas)} reglas propuestas y {len(p.dudosas)} dudosas en {salida}")
     typer.echo(
         f"De {p.movimientos} movimientos, las reglas actuales cubren {p.ya_cubiertos};"
         f" con las propuestas serían {p.cubiertos}."
@@ -201,6 +216,8 @@ def hash_password() -> None:
 
 
 def _mostrar_plan(p: Plan, todos: bool) -> None:
+    for aviso in p.avisos:
+        typer.echo(aviso, err=True)
     for c in p.controles:
         typer.echo(f"Saldo {c.moneda}: cierra en {_importe(c.saldo_actual)}")
     duplicados = len(p.filas) - len(p.nuevos)

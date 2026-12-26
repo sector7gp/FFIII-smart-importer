@@ -29,7 +29,7 @@ usuarios:
 def raiz(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Carpeta con una configuración válida, aislada del entorno real."""
     for variable in list(os.environ):
-        if variable.startswith(("FF3_", "WEB_")):
+        if variable.startswith(("FF3_", "WEB_", "ANTHROPIC_", "CATEGORIZER_")):
             monkeypatch.delenv(variable)
     (tmp_path / "config").mkdir()
     (tmp_path / "config/cuentas.yaml").write_text(CUENTAS, "utf-8")

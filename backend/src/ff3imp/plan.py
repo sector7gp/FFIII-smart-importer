@@ -40,6 +40,7 @@ class Plan(BaseModel):
     cuenta: str
     controles: list[ControlSaldo]
     filas: list[Fila]
+    avisos: list[str] = []
 
     @property
     def nuevos(self) -> list[Movimiento]:
