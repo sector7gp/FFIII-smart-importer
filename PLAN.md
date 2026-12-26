@@ -290,6 +290,7 @@ Cuerpo de ejemplo de un gasto:
     "destination_name": "OSDE",
     "category_name": "Salud",
     "external_id": "a1b2c3...",
+    "tags": ["ff3imp", "ff3imp:2026-12-26T14-05-lote-001"],
     "notes": "Fuente: galicia-resumen_cuenta_visa_Dic_2026.pdf | comprobante 0000001"
   }]
 }
@@ -297,6 +298,17 @@ Cuerpo de ejemplo de un gasto:
 
 - Un `httpx.Client` por usuario, con su token. Reintentos con backoff ante 5xx y 429.
 - Caché local (SQLite) de los `external_id` ya cargados, para no consultar Firefly por cada movimiento.
+
+### 10.1 Tags y rollback
+
+Se trabaja contra el **Firefly de producción**, con el usuario real. Para que cualquier carga se pueda auditar y deshacer:
+
+- Cada carga (`push` por CLI o "Cargar en Firefly" en el front) genera un `lote_id` (fecha-hora + secuencia, ej. `2026-12-26T14-05-lote-001`).
+- Toda transacción creada lleva los tags **`ff3imp`** y **`ff3imp:<lote_id>`**, y en `notes` el archivo de origen y el lote.
+- El lote queda registrado en SQLite: usuario, archivo, fecha, cantidad, IDs de Firefly creados.
+- `ff3imp rollback --lote <lote_id> --user <usuario>`: borra en Firefly las transacciones de ese lote (por ID registrado, verificando que tengan el tag del lote) y marca el lote como revertido. Pide confirmación salvo `--yes`. Requiere el OK del dueño.
+- En el front, el historial muestra el `lote_id` de cada carga.
+- Antes de la primera carga real: backup de la base de Firefly.
 
 ---
 
@@ -482,4 +494,4 @@ Movimiento en el plan:
   3. Back implementa endpoints en el orden de las pantallas (auth → subidas → plan → cargar → historial); el front conecta cada pantalla cuando su endpoint está listo.
 - **Cambios de contrato.** Si el front necesita algo que no está, lo pide (nota en `docs/api.md` → sección "Pendientes"). El back decide y actualiza el contrato antes de implementarlo.
 - **Integración.** Al final de cada fase: build del front servido por FastAPI y prueba de punta a punta con un resumen real (subir → revisar → cargar en un Firefly de prueba).
-- **Firefly de prueba.** Conviene levantar una instancia de Firefly III aparte (otro contenedor) con copias de las cuentas, para que ninguno de los dos agentes cargue datos en el Firefly real durante el desarrollo.
+- **Firefly de producción.** Se desarrolla contra el Firefly real con el usuario real. Los agentes leen y usan `plan`; para escribir (`push`, `cargar`, `rollback`) necesitan el OK explícito del dueño en cada carga, y cada una queda etiquetada con su lote (§10.1) para poder deshacerla.

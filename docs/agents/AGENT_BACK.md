@@ -74,11 +74,11 @@ Si para avanzar necesitás tocar algo fuera de tu territorio, no lo hagas: dejal
 | # | Rama | Contenido | Listo cuando |
 |---|---|---|---|
 | 1 | `back/f0-base` | Estructura `backend/`, `pyproject`, `ruff`, `pytest`, `.env.example`, `config/*.example.yaml`, CI de backend | `pytest` corre en CI |
-| 2 | `back/f0-cliente-ff3` | Cliente FF3 por usuario + comandos `accounts` y `categories` | Lista cuentas y categorías de un Firefly de prueba |
+| 2 | `back/f0-cliente-ff3` | Cliente FF3 por usuario + comandos `accounts` y `categories` | Lista cuentas y categorías (solo lectura) |
 | 3 | `back/f0-contrato-api` | `docs/api.md` v0.1 completo con ejemplos | Mergeado: desbloquea al front |
 | 4 | `back/f1-modelo-normalizacion` | `Movimiento`, reglas §6, `external_id` §7 | Tests de cuotas, tarjeta 0000 y control de saldo |
 | 5 | `back/f1-lectores-pdf` | `visa_galicia_v1`, `visa_galicia_v2`, `visa_nacion`, `mp_mastercard_pdf` (base: `referencia/*.py`) | Cada fixture cierra contra su total |
-| 6 | `back/f1-plan-push-cli` | `servicio.py`, `plan` y `push` por CLI contra Firefly de prueba | Re-importar no crea nada |
+| 6 | `back/f1-plan-push-cli` | `servicio.py`, `plan` y `push` por CLI, tags `ff3imp` + `ff3imp:<lote_id>` y comando `rollback --lote` (§10.1). Probado solo con transporte mock y `plan` | Tests: re-importar no crea nada y `rollback` borra solo lo del lote. El dueño hace la primera carga real |
 | 7 | `back/f3-api-auth` | Login, sesión, `/api/me`, `/api/cuentas`, `/api/categorias` | Tests de aislamiento entre usuarios |
 | 8 | `back/f3-api-subidas` | `/api/subidas` + detección §14 | Fixtures se asignan solos a su cuenta |
 | 9 | `back/f3-api-plan-cargar` | `plan`, `PATCH movimientos`, `cargar`, historial | Flujo completo por API |
@@ -111,7 +111,7 @@ PLAN.md §… — PR #<n> de la tabla de AGENT_BACK.md
 ```bash
 cd backend && pytest -k …
 ```
-<pasos manuales si aplica, contra el Firefly de prueba>
+<pasos manuales si aplica: lecturas o `plan` contra Firefly; `push` solo con OK del dueño>
 
 ## Checklist
 - [ ] Rebase sobre main
@@ -128,7 +128,9 @@ cd backend && pytest -k …
 
 ## 7. Reglas que no se negocian
 
-- **Nunca** cargar datos en el Firefly real durante el desarrollo: usá el Firefly de prueba (`FF3_URL` de test).
+- `FF3_URL` es el **Firefly de producción del dueño, con su usuario real**. Podés leer (GET, `accounts`, `categories`, `plan`). Para escribir (`push`, `cargar`, `rollback` o cualquier POST/PUT/DELETE) necesitás el OK explícito del dueño para esa carga.
+- No copies en código, tests, PR ni logs datos leídos del Firefly real (nombres de cuentas, importes, descripciones). Los tests usan datos ficticios.
+- Toda transacción creada lleva los tags `ff3imp` y `ff3imp:<lote_id>` (PLAN.md §10.1). El `.env.example` debe decir que `FF3_URL` es la instancia real y que los agentes no escriben en ella.
 - **Nunca** llamar a Firefly ni a Anthropic en los tests: transporte mock.
 - Importes con `Decimal`, fechas sin hora, zona `America/Argentina/Buenos_Aires`.
 - Un lote cuyo control de saldo no cierra al centavo se rechaza entero.
