@@ -162,7 +162,7 @@ def test_la_identidad_no_incluye_los_movimientos(guardar):
     assert "7654321" in identidad
     assert "EMPRESA" not in identidad
     assert abrir(guardar(BNA)).identidad == ""
-    assert len(lectores.LECTORES_CSV) == 2
+    assert len(lectores.LECTORES_CSV) == 3
 
 
 # Subida
