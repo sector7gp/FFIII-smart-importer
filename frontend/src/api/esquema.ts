@@ -1,14 +1,72 @@
-// TODO contrato: provisorio, armado con PLAN.md §15.1 porque docs/api.md todavía no existe.
-// Tiene la forma que genera openapi-typescript: se reemplaza por el archivo generado desde
-// /openapi.json. Lo que PLAN.md no define y acá se supone: la respuesta de /api/me
-// y el 401 cuando no hay sesión o las credenciales no son válidas.
+// Provisorio: docs/api.md v0.1 escrito a mano, solo con los endpoints que ya se usan.
+// Tiene la forma que genera openapi-typescript: se reemplaza por el archivo generado
+// cuando el backend publique /openapi.json.
 
-interface CuerpoError {
-  error: { codigo: string; mensaje: string; detalle?: Record<string, unknown> }
+export type Moneda = 'ARS' | 'USD'
+
+export type EstadoSubida =
+  | 'detectando'
+  | 'requiere_cuenta'
+  | 'listo_para_revisar'
+  | 'cargando'
+  | 'cargado'
+  | 'rechazado'
+
+export interface Cuenta {
+  clave: string
+  nombre: string
+  moneda: Moneda
+  formatos: string[]
 }
 
-interface RespuestaError {
-  content: { 'application/json': CuerpoError }
+export interface ControlSaldo {
+  moneda: Moneda
+  saldo_anterior: string
+  movimientos: string
+  saldo_actual: string
+  diferencia: string
+  cierra: boolean
+}
+
+export interface Resumen {
+  total: number
+  nuevos: number
+  duplicados: number
+  excluidos: number
+  transferencias: number
+  sin_categoria: number
+  totales: { moneda: Moneda; entradas: string; salidas: string }[]
+}
+
+export interface Resultado {
+  finalizado: string
+  cargados: number
+  salteados: number
+  errores: { movimiento_id: string; mensaje: string }[]
+}
+
+export interface Subida {
+  id: string
+  archivo: string
+  creada: string
+  estado: EstadoSubida
+  motivo_rechazo: { codigo: string; mensaje: string } | null
+  formato: string | null
+  cuenta: string | null
+  cuentas_posibles: string[]
+  periodo: { desde: string; hasta: string } | null
+  control_saldo: ControlSaldo[] | null
+  resumen: Resumen | null
+  subida_anterior: { id: string; creada: string; estado: EstadoSubida } | null
+  resultado: Resultado | null
+}
+
+export interface CuerpoError {
+  error: { codigo: string; mensaje: string; detalle: Record<string, unknown> }
+}
+
+interface Json<T> {
+  content: { 'application/json': T }
 }
 
 interface SinContenido {
@@ -18,21 +76,45 @@ interface SinContenido {
 export interface paths {
   '/api/auth/login': {
     post: {
-      requestBody: { content: { 'application/json': { usuario: string; password: string } } }
-      responses: { 204: SinContenido; 401: RespuestaError }
+      requestBody: Json<{ usuario: string; password: string }>
+      responses: { 200: Json<{ usuario: string }>; default: Json<CuerpoError> }
     }
   }
   '/api/auth/logout': {
     post: {
-      responses: { 204: SinContenido }
+      responses: { 204: SinContenido; default: Json<CuerpoError> }
     }
   }
   '/api/me': {
     get: {
-      responses: {
-        200: { content: { 'application/json': { usuario: string } } }
-        401: RespuestaError
-      }
+      responses: { 200: Json<{ usuario: string }>; default: Json<CuerpoError> }
+    }
+  }
+  '/api/cuentas': {
+    get: {
+      responses: { 200: Json<{ cuentas: Cuenta[] }>; default: Json<CuerpoError> }
+    }
+  }
+  '/api/subidas': {
+    get: {
+      responses: { 200: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
+    }
+    post: {
+      requestBody: { content: { 'multipart/form-data': { archivos: File[] } } }
+      responses: { 201: Json<{ subidas: Subida[] }>; default: Json<CuerpoError> }
+    }
+  }
+  '/api/subidas/{id}': {
+    delete: {
+      parameters: { path: { id: string } }
+      responses: { 204: SinContenido; default: Json<CuerpoError> }
+    }
+  }
+  '/api/subidas/{id}/cuenta': {
+    post: {
+      parameters: { path: { id: string } }
+      requestBody: Json<{ cuenta: string }>
+      responses: { 200: Json<Subida>; default: Json<CuerpoError> }
     }
   }
 }
