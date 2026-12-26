@@ -1,21 +1,35 @@
 """Operaciones del importador. La CLI y la API solo llaman a estas funciones."""
 
-from datetime import date, datetime
+import hashlib
+import secrets
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import BaseModel
 
+from ff3imp import lectores
 from ff3imp.bootstrap import Propuesta, proponer
 from ff3imp.carga import ETIQUETA, etiqueta_de, transaccion
 from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
+from ff3imp.deteccion import contradice, detectar
 from ff3imp.ff3 import CategoriaFF3, ClienteFF3, CuentaFF3, ErrorFF3, NoExisteFF3, RechazoFF3
-from ff3imp.lectores import leer_pdf
-from ff3imp.modelo import Moneda, Movimiento
+from ff3imp.lectores import ErrorLectura, FormatoDesconocido, leer_pdf
+from ff3imp.lectores.base import FaltaPdftotext
+from ff3imp.modelo import LotePorFuente, Moneda, Movimiento
+from ff3imp.normalizar import ErrorSaldo, controlar_saldo
 from ff3imp.plan import Fila, Plan, armar_plan, rango
 from ff3imp.registro import Lote, Registro
+from ff3imp.subidas import (
+    ControlSubida,
+    Estado,
+    MotivoRechazo,
+    PeriodoSubida,
+    Subida,
+    Subidas,
+)
 
 
 class CuentaUsuario(BaseModel):
@@ -49,6 +63,26 @@ class ResultadoRollback(BaseModel):
     sin_tag: list[str]  # no se borraron porque ya no tienen el tag del lote
     error: str | None  # se cortó antes de terminar
     revertido: bool
+
+
+class SubidaNoExiste(Exception):
+    """No existe o es de otro usuario: hacia afuera es lo mismo."""
+
+
+class EstadoInvalido(Exception):
+    def __init__(self, estado: Estado) -> None:
+        self.estado = estado
+        super().__init__(f"La subida está en estado {estado}.")
+
+
+class CuentaNoCoincide(Exception):
+    def __init__(self, cuenta: str) -> None:
+        self.cuenta = cuenta
+        super().__init__("El archivo no corresponde a la cuenta elegida.")
+
+
+class CuentaNoPosible(Exception):
+    """No es una de las cuentas que se ofrecieron."""
 
 
 def _cliente(config: Config, usuario: str, transporte: httpx.BaseTransport | None) -> ClienteFF3:
@@ -228,6 +262,146 @@ def revertir(
         error=error,
         revertido=revertido,
     )
+
+
+def subir_archivo(config: Config, usuario: str, nombre: str, contenido: bytes) -> Subida:
+    """Guarda el archivo, detecta de qué cuenta es y lo agrega al historial. No usa Firefly."""
+    id_ = f"s_{secrets.token_hex(8)}"
+    # Algunos navegadores mandan la ruta entera.
+    nombre = nombre.replace("\\", "/").rsplit("/", 1)[-1][-200:] or "archivo"
+    ruta = _archivo(config, id_)
+    # Son extractos: que solo los lea el usuario del sistema que corre el importador.
+    ruta.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ruta.write_bytes(contenido)
+    subida = Subida(
+        id=id_, archivo=nombre, creada=_ahora().replace(microsecond=0), estado="detectando"
+    )
+    try:
+        subida, lote = _detectar(config, usuario, subida, ruta)
+        _subidas(config).agregar(usuario, hashlib.sha256(contenido).hexdigest(), subida, lote)
+    except BaseException:
+        ruta.unlink(missing_ok=True)
+        raise
+    return ver_subida(config, usuario, id_)
+
+
+def historial(config: Config, usuario: str) -> list[Subida]:
+    return _subidas(config).lista(usuario)
+
+
+def ver_subida(config: Config, usuario: str, id_: str) -> Subida:
+    subida = _subidas(config).una(usuario, id_)
+    if subida is None:
+        raise SubidaNoExiste
+    return subida
+
+
+def descartar_subida(config: Config, usuario: str, id_: str) -> None:
+    subida = ver_subida(config, usuario, id_)
+    ya_cargo = subida.resultado is not None and subida.resultado.cargados > 0
+    if subida.estado in ("cargando", "cargado") or ya_cargo:
+        raise EstadoInvalido(subida.estado)
+    if not _subidas(config).borrar(usuario, id_, desde=subida.estado):
+        raise EstadoInvalido(ver_subida(config, usuario, id_).estado)
+    _archivo(config, id_).unlink(missing_ok=True)
+
+
+def asignar_cuenta(config: Config, usuario: str, id_: str, cuenta: str) -> Subida:
+    subida = ver_subida(config, usuario, id_)
+    if subida.estado != "requiere_cuenta":
+        raise EstadoInvalido(subida.estado)
+    datos = config.usuarios[usuario].cuentas.get(cuenta)
+    if cuenta not in subida.cuentas_posibles or datos is None:
+        raise CuentaNoPosible
+    lote = _subidas(config).lote(usuario, id_)
+    assert lote is not None  # se guarda siempre que el archivo se pudo leer
+    if contradice(lote, datos):
+        raise CuentaNoCoincide(cuenta)
+    if not _subidas(config).actualizar(
+        usuario, _con_cuenta(subida, lote, cuenta), desde="requiere_cuenta"
+    ):
+        raise EstadoInvalido(ver_subida(config, usuario, id_).estado)
+    return ver_subida(config, usuario, id_)
+
+
+def _detectar(
+    config: Config, usuario: str, subida: Subida, ruta: Path
+) -> tuple[Subida, LotePorFuente | None]:
+    formato = None
+    try:
+        with ruta.open("rb") as f:
+            if b"%PDF-" not in f.read(1024):
+                raise FormatoDesconocido("Formato no reconocido.")
+        texto = lectores.texto_de_pdf(ruta)
+        lector = lectores.reconocer(texto)
+        formato = lector.formato
+        lote = lector.leer(texto, subida.archivo)
+    except FaltaPdftotext:
+        raise
+    except FormatoDesconocido as e:
+        return _rechazada(subida, "formato_desconocido", str(e)), None
+    except ErrorLectura as e:
+        return _rechazada(subida, "archivo_ilegible", str(e), formato=formato), None
+    except (ValueError, ArithmeticError):
+        mensaje = "El archivo tiene datos que no se pudieron interpretar."
+        return _rechazada(subida, "archivo_ilegible", mensaje, formato=formato), None
+
+    d = detectar(lote, texto, usuario, config.usuarios)
+    subida = subida.model_copy(update={"formato": formato})
+    if d.ajena:
+        # Sin el lote: de un archivo ajeno no se guarda lo leído.
+        mensaje = f"Este archivo es de la cuenta {d.ajena} del otro usuario."
+        return _rechazada(subida, "cuenta_de_otro_usuario", mensaje), None
+    if d.cuenta:
+        return _con_cuenta(subida, lote, d.cuenta), lote
+    if d.posibles:
+        cambios = {"estado": "requiere_cuenta", "cuentas_posibles": d.posibles}
+        return subida.model_copy(update=cambios), lote
+    acepta = any(formato in c.formato for c in config.usuarios[usuario].cuentas.values())
+    mensaje = (
+        "La tarjeta del resumen no está en ninguna de tus cuentas."
+        if acepta
+        else f"No tenés ninguna cuenta que acepte el formato {formato}."
+    )
+    return _rechazada(subida, "sin_cuenta_para_formato", mensaje), None
+
+
+def _con_cuenta(subida: Subida, lote: LotePorFuente, cuenta: str) -> Subida:
+    """La subida ya leída: lista para revisar, o rechazada si el saldo no cierra."""
+    controles = controlar_saldo(lote)
+    periodo = lote.periodo and PeriodoSubida(
+        desde=lote.periodo.cierre_anterior + timedelta(days=1), hasta=lote.periodo.cierre_actual
+    )
+    subida = subida.model_copy(
+        update={
+            "estado": "listo_para_revisar",
+            "cuenta": cuenta,
+            "cuentas_posibles": [],
+            "periodo": periodo,
+            "control_saldo": [
+                ControlSubida(**c.model_dump(), diferencia=c.diferencia, cierra=c.cierra)
+                for c in controles
+            ]
+            or None,
+        }
+    )
+    if all(c.cierra for c in controles):
+        return subida
+    return _rechazada(subida, "saldo_no_cierra", str(ErrorSaldo(controles)))
+
+
+def _rechazada(subida: Subida, codigo: str, mensaje: str, **cambios: str | None) -> Subida:
+    motivo = MotivoRechazo(codigo=codigo, mensaje=mensaje)
+    return subida.model_copy(update={"estado": "rechazado", "motivo_rechazo": motivo, **cambios})
+
+
+def _subidas(config: Config) -> Subidas:
+    return Subidas(config.datos / "ff3imp.sqlite")
+
+
+def _archivo(config: Config, id_: str) -> Path:
+    # Con el id y no con el nombre original, que viene de afuera.
+    return config.datos / "subidas" / id_
 
 
 def _registro(config: Config) -> Registro:

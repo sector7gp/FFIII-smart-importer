@@ -10,6 +10,7 @@ from typing import Annotated
 import typer
 
 from ff3imp import auth, servicio
+from ff3imp.bd import ErrorRegistro
 from ff3imp.bootstrap import a_yaml
 from ff3imp.categorizar import SIN_CATEGORIA
 from ff3imp.config import Config, ErrorConfig, buscar_raiz, cargar_config
@@ -17,7 +18,6 @@ from ff3imp.ff3 import ErrorFF3
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido
 from ff3imp.normalizar import ErrorSaldo
 from ff3imp.plan import Plan
-from ff3imp.registro import ErrorRegistro
 
 # Sin variables locales en los tracebacks: podrían mostrar un token.
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
