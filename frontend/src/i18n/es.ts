@@ -39,6 +39,11 @@ export const es = {
     ingresar: 'Ingresar',
     ingresando: 'Ingresando…',
   },
+  otroUsuario: {
+    aviso: (usuario: string) =>
+      `Ahora la sesión es de ${usuario}: se inició en otra pestaña de este navegador.`,
+    seguir: (usuario: string) => `Seguir como ${usuario}`,
+  },
   noEncontrada: { titulo: 'Página no encontrada', volver: 'Ir a Subir' },
   subir: {
     titulo: 'Subir extractos',

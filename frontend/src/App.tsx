@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { useState } from 'react'
+import { Navigate, Route, Routes, useNavigate } from 'react-router'
 import { AvisoError } from './componentes/AvisoError'
 import { Layout } from './componentes/Layout'
 import { textoError } from './i18n/errores'
@@ -12,7 +13,11 @@ import { useSesion } from './sesion/sesion'
 
 export function App() {
   const t = useTextos()
+  const navegar = useNavigate()
   const sesion = useSesion()
+  // Quién usa esta pestaña. Se olvida al ingresar desde acá, no al cerrarse la sesión.
+  const [usuario, setUsuario] = useState<string | null>(null)
+  if (usuario === null && sesion.data) setUsuario(sesion.data)
 
   if (sesion.data === undefined) {
     return (
@@ -32,15 +37,36 @@ export function App() {
   if (sesion.data === null) {
     return (
       <Routes>
-        <Route path="login" element={<Login />} />
+        <Route path="login" element={<Login onIngresar={() => setUsuario(null)} />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
   }
 
+  const actual = sesion.data
+
+  // Entró el otro usuario desde otra pestaña: lo que se suba desde acá sería suyo.
+  if (usuario !== null && usuario !== actual) {
+    return (
+      <main className="aviso">
+        <p role="alert">{t.otroUsuario.aviso(actual)}</p>
+        <button
+          type="button"
+          className="principal"
+          onClick={() => {
+            void navegar('/subir')
+            setUsuario(actual)
+          }}
+        >
+          {t.otroUsuario.seguir(actual)}
+        </button>
+      </main>
+    )
+  }
+
   return (
     <Routes>
-      <Route element={<Layout usuario={sesion.data} />}>
+      <Route element={<Layout usuario={actual} />}>
         <Route index element={<Navigate to="/subir" replace />} />
         <Route path="login" element={<Navigate to="/subir" replace />} />
         <Route path="subir" element={<Subir />} />
