@@ -38,7 +38,14 @@ export async function resolver<T>(
   if (!response.ok) {
     // Un proxy caído, por ejemplo, responde sin el cuerpo de error de la API.
     const deApi = (error as Partial<CuerpoError> | undefined)?.error
-    throw new ErrorApi(deApi?.codigo ?? 'http', deApi?.mensaje, response.status)
+    throw new ErrorApi(deApi?.codigo ?? 'http', mensajeDe(deApi), response.status)
   }
   return data as T
+}
+
+/** En los datos inválidos, el motivo concreto está en `detalle.campos`. */
+function mensajeDe(error: Partial<CuerpoError['error']> | undefined): string | undefined {
+  const campos = error?.codigo === 'validacion' ? error.detalle?.campos : undefined
+  const motivos = Object.values(campos ?? {}).filter((motivo) => typeof motivo === 'string')
+  return motivos.length > 0 ? motivos.join(' ') : error?.mensaje
 }

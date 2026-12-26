@@ -6,12 +6,13 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { api, resolver } from '../api/cliente'
-import type { CambioMovimiento, Movimiento } from '../api/esquema'
+import type { CambioMovimiento, Movimiento, Plan, Subida } from '../api/esquema'
 
 function planQuery(id: string) {
   return queryOptions({
     queryKey: ['plan', id],
-    queryFn: () => resolver(api.GET('/api/subidas/{id}/plan', { params: { path: { id } } })),
+    queryFn: async () =>
+      (await resolver(api.GET('/api/subidas/{id}/plan', { params: { path: { id } } }))) as Plan,
     // Trae la subida y los movimientos juntos: así se sigue una carga en curso.
     refetchInterval: ({ state }) => (state.data?.subida.estado === 'cargando' ? 2000 : false),
   })
@@ -39,7 +40,8 @@ export function useCorregir(id: string, mid: string) {
       resolver(
         api.PATCH('/api/subidas/{id}/movimientos/{mid}', {
           params: { path: { id, mid } },
-          body: cambio,
+          // El OpenAPI da `excluido` por obligatorio; el contrato pide mandar solo lo que cambia.
+          body: cambio as Required<CambioMovimiento>,
         }),
       ),
     onSuccess: async ({ movimiento, resumen }, { excluido }) => {
@@ -72,8 +74,10 @@ export function useCargar(id: string) {
   const queryClient = useQueryClient()
   const { queryKey } = planQuery(id)
   return useMutation({
-    mutationFn: () =>
-      resolver(api.POST('/api/subidas/{id}/cargar', { params: { path: { id } } })),
+    mutationFn: async () =>
+      (await resolver(
+        api.POST('/api/subidas/{id}/cargar', { params: { path: { id } } }),
+      )) as Subida,
     onSuccess: async (subida) => {
       await queryClient.cancelQueries({ queryKey })
       queryClient.setQueryData(queryKey, (plan) => plan && { ...plan, subida })
@@ -90,7 +94,12 @@ export function esAjuste({ flags }: Movimiento): boolean {
   return flags.includes('ajuste_dolares')
 }
 
-/** `sin_categoria` cuenta igual que el resumen: solo nuevos, sin transferencias ni ajuste. */
+/** Parece un pago, pero falta decir desde qué cuenta o que no lo es: así no se carga. */
+export function esPosibleTransferencia({ flags }: Movimiento): boolean {
+  return flags.includes('posible_transferencia')
+}
+
+/** `sin_categoria` cuenta igual que el resumen: solo nuevos, sin transferencias (ni posibles) ni ajuste. */
 export function cumpleFiltro(movimiento: Movimiento, filtro: Filtro): boolean {
   if (filtro === 'todos') return true
   if (filtro === 'sin_categoria') {
@@ -99,7 +108,8 @@ export function cumpleFiltro(movimiento: Movimiento, filtro: Filtro): boolean {
       estado === 'nuevo' &&
       tipo !== 'transferencia' &&
       categoria === null &&
-      !esAjuste(movimiento)
+      !esAjuste(movimiento) &&
+      !esPosibleTransferencia(movimiento)
     )
   }
   return movimiento.estado === filtro

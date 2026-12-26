@@ -142,6 +142,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/subidas/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan */
+        get: operations["plan_api_subidas__id__plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subidas/{id}/movimientos/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Corregir */
+        patch: operations["corregir_api_subidas__id__movimientos__mid__patch"];
+        trace?: never;
+    };
+    "/api/subidas/{id}/cargar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cargar */
+        post: operations["cargar_api_subidas__id__cargar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -180,6 +231,21 @@ export interface components {
             diferencia: string;
             /** Cierra */
             cierra: boolean;
+        };
+        /**
+         * Correccion
+         * @description Solo se aplican los campos que se mandan: `null` no es lo mismo que no mandarlo.
+         */
+        Correccion: {
+            /** Categoria */
+            categoria?: string | null;
+            /**
+             * Excluido
+             * @default false
+             */
+            excluido: boolean;
+            /** Contraparte */
+            contraparte?: string | null;
         };
         /** CuentaElegida */
         CuentaElegida: {
@@ -235,6 +301,20 @@ export interface components {
             /** Subidas */
             subidas: components["schemas"]["Subida"][];
         };
+        /** LoteSubida */
+        LoteSubida: {
+            /** Lote Id */
+            lote_id: string;
+            /**
+             * Creado
+             * Format: date-time
+             */
+            creado: string;
+            /** Cargados */
+            cargados: number;
+            /** Revertido */
+            revertido: string | null;
+        };
         /** MotivoRechazo */
         MotivoRechazo: {
             /**
@@ -244,6 +324,52 @@ export interface components {
             codigo: "formato_desconocido" | "archivo_ilegible" | "cuenta_de_otro_usuario" | "sin_cuenta_para_formato" | "saldo_no_cierra";
             /** Mensaje */
             mensaje: string;
+        };
+        /** MovimientoCorregido */
+        MovimientoCorregido: {
+            movimiento: components["schemas"]["MovimientoPlan"];
+            resumen: components["schemas"]["Resumen"];
+        };
+        /** MovimientoPlan */
+        MovimientoPlan: {
+            /** Id */
+            id: string;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Descripcion */
+            descripcion: string;
+            /** Importe */
+            importe: string;
+            /**
+             * Moneda
+             * @enum {string}
+             */
+            moneda: "ARS" | "USD";
+            /** Cuota */
+            cuota: string | null;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "gasto" | "ingreso" | "transferencia";
+            /** Contraparte */
+            contraparte: string | null;
+            /** Categoria */
+            categoria: string | null;
+            /** Categoria Origen */
+            categoria_origen: ("regla" | "cache" | "haiku" | "manual") | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "nuevo" | "duplicado" | "excluido";
+            /** Flags */
+            flags: string[];
+            /** Cargado */
+            cargado: boolean;
         };
         /** PeriodoSubida */
         PeriodoSubida: {
@@ -257,6 +383,12 @@ export interface components {
              * Format: date
              */
             hasta: string;
+        };
+        /** PlanSubida */
+        PlanSubida: {
+            subida: components["schemas"]["Subida"];
+            /** Movimientos */
+            movimientos: components["schemas"]["MovimientoPlan"][];
         };
         /** RespuestaError */
         RespuestaError: {
@@ -275,6 +407,11 @@ export interface components {
             salteados: number;
             /** Errores */
             errores: components["schemas"]["ErrorMovimiento"][];
+            /**
+             * Lotes
+             * @default []
+             */
+            lotes: components["schemas"]["LoteSubida"][];
         };
         /** Resumen */
         Resumen: {
@@ -878,6 +1015,230 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subida"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    plan_api_subidas__id__plan_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanSubida"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    corregir_api_subidas__id__movimientos__mid__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Correccion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovimientoCorregido"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    cargar_api_subidas__id__cargar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

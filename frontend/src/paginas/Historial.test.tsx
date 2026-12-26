@@ -61,3 +61,11 @@ test('si falla, avisa y permite reintentar', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
   expect(await fila('resumen_visa_oct_2026.pdf')).toBeVisible()
 })
+
+test('muestra los lotes de cada carga y cuáles se deshicieron', async () => {
+  iniciarSesionMock('usuario1')
+  renderizar('/historial')
+  const cargada = await screen.findByRole('row', { name: /resumen_visa_oct_2026.pdf/ })
+  expect(cargada).toHaveTextContent('Lote 2026-10-25T09-33-lote-001 (deshecho)')
+  expect(cargada).toHaveTextContent('Lote 2026-10-25T09-41-lote-001')
+})

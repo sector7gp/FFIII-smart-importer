@@ -64,7 +64,14 @@ function Fila({ subida, nombreCuenta }: PropsFila) {
 
   return (
     <tr>
-      <th scope="row">{archivo}</th>
+      <th scope="row">
+        {archivo}
+        {subida.resultado?.lotes.map(({ lote_id: id, revertido }) => (
+          <small key={id}>
+            {revertido === null ? t.historial.lote(id) : t.historial.loteDeshecho(id)}
+          </small>
+        ))}
+      </th>
       <td>{formatearMomento(subida.creada)}</td>
       <td>{cuenta === null ? '—' : nombreCuenta(cuenta)}</td>
       <td>

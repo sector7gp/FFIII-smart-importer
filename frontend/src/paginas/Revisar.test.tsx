@@ -144,7 +144,9 @@ test('excluir y volver a incluir una fila', async () => {
 test('si la corrección falla, avisa y vuelve lo que había', async () => {
   server.use(
     http.patch('/api/subidas/:id/movimientos/:mid', () =>
-      errorApi(422, 'validacion', 'La categoría no existe en Firefly.'),
+      errorApi(422, 'validacion', 'Hay datos inválidos.', {
+        campos: { categoria: 'La categoría no existe en Firefly.' },
+      }),
     ),
   )
   await revisar()

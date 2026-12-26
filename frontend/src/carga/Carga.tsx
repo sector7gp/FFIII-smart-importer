@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { Movimiento, Subida } from '../api/esquema'
 import { textoError } from '../i18n/errores'
 import { useTextos } from '../i18n/idioma'
-import { cumpleFiltro, useCargar, useCorrigiendo } from '../plan/plan'
+import { cumpleFiltro, esPosibleTransferencia, useCargar, useCorrigiendo } from '../plan/plan'
 import estilos from './Carga.module.css'
+import { seDeshizo } from './lotes'
 import { ResultadoCarga } from './ResultadoCarga'
 
 interface Props {
@@ -45,13 +46,17 @@ function IniciarCarga({ subida, movimientos, nombreCuenta }: Props) {
   const porCargar = movimientos.filter(({ estado, cargado }) => estado === 'nuevo' && !cargado)
   const sinCategoria = porCargar.filter((m) => cumpleFiltro(m, 'sin_categoria')).length
 
+  const posibles = porCargar.filter(esPosibleTransferencia).length
+
   if (porCargar.length === 0) return <p>{t.carga.nadaNuevo}</p>
+
+  if (posibles === porCargar.length) return <p>{t.carga.posiblesTransferencias(posibles)}</p>
 
   if (!confirmando) {
     return (
       <p>
         <button type="button" className="principal" onClick={() => setConfirmando(true)}>
-          {subida.resultado ? t.carga.reintentar : t.carga.cargar}
+          {subida.resultado && !seDeshizo(subida) ? t.carga.reintentar : t.carga.cargar}
         </button>
       </p>
     )
@@ -59,7 +64,7 @@ function IniciarCarga({ subida, movimientos, nombreCuenta }: Props) {
 
   return (
     <section className={estilos.panel} aria-labelledby="confirmar-carga">
-      <h2 id="confirmar-carga">{t.carga.pregunta(porCargar.length)}</h2>
+      <h2 id="confirmar-carga">{t.carga.pregunta(porCargar.length - posibles)}</h2>
       <p>
         {subida.cuenta !== null && (
           <>
@@ -69,6 +74,7 @@ function IniciarCarga({ subida, movimientos, nombreCuenta }: Props) {
         {t.carga.aviso}
       </p>
       {sinCategoria > 0 && <p>{t.carga.sinCategoria(sinCategoria)}</p>}
+      {posibles > 0 && <p>{t.carga.posiblesTransferencias(posibles)}</p>}
       {cargar.isError && (
         <p className="error" role="alert">
           {textoError(t, cargar.error)}
