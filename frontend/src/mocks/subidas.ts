@@ -3,7 +3,7 @@ import type { Cuenta, Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
 
-const CUENTAS: Cuenta[] = [
+export const CUENTAS: Cuenta[] = [
   { clave: 'galicia_ca', nombre: 'Caja de ahorro Galicia', moneda: 'ARS', formatos: ['galicia_xlsx'] },
   {
     clave: 'visa_galicia',
@@ -133,16 +133,20 @@ export function reiniciarSubidasMock() {
   subidasPorUsuario = {}
 }
 
-function subidasDe(usuario: string): Subida[] {
+export function subidasDe(usuario: string): Subida[] {
   return (subidasPorUsuario[usuario] ??= [CARGADA])
 }
 
-function noEncontrada() {
+export function noEncontrada() {
   return errorApi(404, 'no_encontrado', 'La subida no existe.')
 }
 
-function estadoInvalido({ estado }: Subida) {
+export function estadoInvalido({ estado }: Subida) {
   return errorApi(409, 'estado_invalido', 'El estado de la subida no lo permite.', { estado })
+}
+
+export function guardarSubidaMock(usuario: string, subida: Subida) {
+  subidasPorUsuario[usuario] = subidasDe(usuario).map((s) => (s.id === subida.id ? subida : s))
 }
 
 export const handlersSubidas = [
@@ -212,7 +216,7 @@ export const handlersSubidas = [
       cuentas_posibles: [],
       periodo: { desde: '2026-12-01', hasta: '2026-12-19' },
     }
-    subidasPorUsuario[usuario] = subidasDe(usuario).map((s) => (s === subida ? actualizada : s))
+    guardarSubidaMock(usuario, actualizada)
     return HttpResponse.json(actualizada)
   }),
 ]

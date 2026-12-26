@@ -1,0 +1,22 @@
+.titulo {
+  margin-top: 0.75rem;
+}
+
+.datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 0.25rem;
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.filtros button[aria-pressed='true'] {
+  color: var(--acento);
+  border-color: var(--acento);
+}

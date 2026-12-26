@@ -122,3 +122,20 @@ th small {
   display: block;
   font-weight: normal;
 }
+
+.numero {
+  text-align: right;
+}
+
+.importe {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.negativo {
+  color: var(--error);
+}
+
+.atenuada > * {
+  color: var(--texto-suave);
+}

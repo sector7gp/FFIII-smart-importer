@@ -24,6 +24,12 @@ export function useCuentas() {
   })
 }
 
+/** Devuelve el nombre de una cuenta. Sin nombres (Firefly no responde), usa la clave. */
+export function useNombreCuenta(): (clave: string) => string {
+  const cuentas = useCuentas()
+  return (clave) => cuentas.data?.find((cuenta) => cuenta.clave === clave)?.nombre ?? clave
+}
+
 /** Mutación que, salga bien o mal, vuelve a pedir la lista: el estado pudo cambiar igual. */
 function useMutacionSubidas<Variables>(mutationFn: (variables: Variables) => Promise<unknown>) {
   const queryClient = useQueryClient()

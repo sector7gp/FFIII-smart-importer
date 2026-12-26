@@ -1,0 +1,20 @@
+.resumen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+
+.resumen dt {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.resumen dd {
+  margin: 0;
+  font-weight: 600;
+}

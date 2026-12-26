@@ -1,0 +1,196 @@
+import { http, HttpResponse } from 'msw'
+import type { CambioMovimiento, Categoria, Movimiento, Resumen } from '../api/esquema'
+import { errorApi } from './error'
+import { sinSesion, usuarioMock } from './sesion'
+import { CUENTAS, estadoInvalido, guardarSubidaMock, noEncontrada, subidasDe } from './subidas'
+
+const CATEGORIAS: Categoria[] = [
+  { id: '4', nombre: 'Banco' },
+  { id: '2', nombre: 'Movilidad' },
+  { id: '1', nombre: 'Salud' },
+  { id: '3', nombre: 'Servicios' },
+  { id: '5', nombre: 'Supermercado' },
+]
+
+const BASE = {
+  moneda: 'ARS',
+  cuota: null,
+  tipo: 'gasto',
+  contraparte: null,
+  categoria: null,
+  categoria_origen: null,
+  estado: 'nuevo',
+  flags: [],
+  cargado: false,
+} satisfies Partial<Movimiento>
+
+const MOVIMIENTOS: Movimiento[] = [
+  {
+    ...BASE,
+    id: 'm_1',
+    fecha: '2026-12-05',
+    descripcion: 'SU PAGO EN PESOS',
+    importe: '350000.00',
+    tipo: 'transferencia',
+    contraparte: 'galicia_ca',
+  },
+  {
+    ...BASE,
+    id: 'm_2',
+    fecha: '2026-11-25',
+    descripcion: 'OSDE 000000000000000',
+    importe: '-480984.00',
+    categoria: 'Salud',
+    categoria_origen: 'regla',
+  },
+  {
+    ...BASE,
+    id: 'm_3',
+    fecha: '2026-12-03',
+    descripcion: 'SUPERMERCADO EJEMPLO',
+    importe: '-20200.02',
+    categoria: 'Supermercado',
+    categoria_origen: 'haiku',
+  },
+  {
+    ...BASE,
+    id: 'm_4',
+    fecha: '2026-12-14',
+    descripcion: 'TIENDA EJEMPLO',
+    importe: '-12500.00',
+    cuota: '05/12',
+    flags: ['sin_categoria'],
+  },
+  {
+    ...BASE,
+    id: 'm_5',
+    fecha: '2026-11-28',
+    descripcion: 'MERPAGO*AUSOL',
+    importe: '-1192.99',
+    categoria: 'Movilidad',
+    categoria_origen: 'cache',
+    estado: 'duplicado',
+  },
+  {
+    ...BASE,
+    id: 'm_6',
+    fecha: '2026-12-10',
+    descripcion: 'KIOSCO EJEMPLO',
+    importe: '-1000.00',
+    categoria: 'Supermercado',
+    categoria_origen: 'manual',
+    estado: 'excluido',
+  },
+]
+
+// Movimientos de cada subida, por id. En memoria, como las subidas.
+let planes: Record<string, Movimiento[]> = {}
+
+export function reiniciarPlanesMock() {
+  planes = {}
+}
+
+function resumir(movimientos: Movimiento[]): Resumen {
+  const nuevos = movimientos.filter(({ estado }) => estado === 'nuevo')
+  const sumar = (signo: 1 | -1) =>
+    nuevos
+      .map(({ importe }) => Math.round(Number(importe) * 100))
+      .filter((centavos) => Math.sign(centavos) === signo)
+      .reduce((total, centavos) => total + centavos, 0)
+  const comunes = nuevos.filter(({ tipo }) => tipo !== 'transferencia')
+  return {
+    total: movimientos.length,
+    nuevos: nuevos.length,
+    duplicados: movimientos.filter(({ estado }) => estado === 'duplicado').length,
+    excluidos: movimientos.filter(({ estado }) => estado === 'excluido').length,
+    transferencias: nuevos.length - comunes.length,
+    sin_categoria: comunes.filter(({ categoria }) => categoria === null).length,
+    totales: [
+      {
+        moneda: 'ARS',
+        entradas: (sumar(1) / 100).toFixed(2),
+        salidas: (sumar(-1) / 100).toFixed(2),
+      },
+    ],
+  }
+}
+
+export const handlersPlan = [
+  http.get('/api/categorias', () =>
+    usuarioMock() === undefined ? sinSesion() : HttpResponse.json({ categorias: CATEGORIAS }),
+  ),
+
+  http.get('/api/subidas/:id/plan', ({ params }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    if (!subida) return noEncontrada()
+    if (['detectando', 'requiere_cuenta', 'rechazado'].includes(subida.estado)) {
+      return estadoInvalido(subida)
+    }
+    const movimientos = (planes[subida.id] ??= MOVIMIENTOS.map((movimiento) => ({
+      ...movimiento,
+      cargado: subida.estado === 'cargado' && movimiento.estado === 'nuevo',
+    })))
+    const conResumen = { ...subida, resumen: resumir(movimientos) }
+    guardarSubidaMock(usuario, conResumen)
+    return HttpResponse.json({ subida: conResumen, movimientos })
+  }),
+
+  http.patch('/api/subidas/:id/movimientos/:mid', async ({ params, request }) => {
+    const usuario = usuarioMock()
+    if (usuario === undefined) return sinSesion()
+    const subida = subidasDe(usuario).find(({ id }) => id === params.id)
+    const movimientos = subida && planes[subida.id]
+    const anterior = movimientos?.find(({ id }) => id === params.mid)
+    if (!subida || !movimientos || !anterior) return noEncontrada()
+    if (
+      subida.estado !== 'listo_para_revisar' ||
+      anterior.estado === 'duplicado' ||
+      anterior.cargado
+    ) {
+      return estadoInvalido(subida)
+    }
+
+    const { categoria, excluido, contraparte } = (await request.json()) as CambioMovimiento
+    const movimiento = { ...anterior }
+    if (contraparte !== undefined) {
+      if (
+        contraparte !== null &&
+        (contraparte === subida.cuenta || !CUENTAS.some(({ clave }) => clave === contraparte))
+      ) {
+        return errorApi(422, 'validacion', 'La cuenta no es válida.', {
+          campos: { contraparte: 'No es otra cuenta del usuario.' },
+        })
+      }
+      const tipoSinTransferencia = movimiento.importe.startsWith('-') ? 'gasto' : 'ingreso'
+      movimiento.tipo = contraparte === null ? tipoSinTransferencia : 'transferencia'
+      movimiento.contraparte = contraparte
+      movimiento.categoria = null
+      movimiento.categoria_origen = null
+      movimiento.flags = contraparte === null ? ['sin_categoria'] : []
+    }
+    if (categoria !== undefined) {
+      if (movimiento.tipo === 'transferencia') {
+        return errorApi(422, 'validacion', 'Una transferencia no lleva categoría.', {
+          campos: { categoria: 'Una transferencia no lleva categoría.' },
+        })
+      }
+      if (categoria !== null && !CATEGORIAS.some(({ nombre }) => nombre === categoria)) {
+        return errorApi(422, 'validacion', 'La categoría no existe en Firefly.', {
+          campos: { categoria: `No existe la categoría «${categoria}».` },
+        })
+      }
+      movimiento.categoria = categoria
+      movimiento.categoria_origen = categoria === null ? null : 'manual'
+      movimiento.flags = categoria === null ? ['sin_categoria'] : []
+    }
+    if (excluido !== undefined) movimiento.estado = excluido ? 'excluido' : 'nuevo'
+
+    const actualizados = movimientos.map((m) => (m === anterior ? movimiento : m))
+    planes[subida.id] = actualizados
+    const resumen = resumir(actualizados)
+    guardarSubidaMock(usuario, { ...subida, resumen })
+    return HttpResponse.json({ movimiento, resumen })
+  }),
+]

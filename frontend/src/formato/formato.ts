@@ -1,4 +1,4 @@
-import type { Moneda } from '../api/esquema'
+import type { Moneda, Subida } from '../api/esquema'
 
 const SIMBOLOS: Record<Moneda, string> = { ARS: '$', USD: 'US$' }
 
@@ -13,4 +13,8 @@ export function formatearImporte(importe: string, moneda: Moneda): string {
 /** `"2026-12-20"` (o un momento ISO) → `"20/12/2026"`, sin conversión de zona. */
 export function formatearFecha(fecha: string): string {
   return fecha.slice(0, 10).split('-').reverse().join('/')
+}
+
+export function formatearPeriodo(periodo: Subida['periodo']): string {
+  return periodo ? `${formatearFecha(periodo.desde)} al ${formatearFecha(periodo.hasta)}` : '—'
 }
