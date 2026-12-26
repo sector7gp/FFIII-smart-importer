@@ -1,0 +1,81 @@
+"""Forma única de los errores de la API (docs/api.md, "Errores")."""
+
+import logging
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+
+from ff3imp.config import ErrorConfig
+from ff3imp.ff3 import ErrorFF3
+
+_log = logging.getLogger(__name__)
+
+
+class DetalleError(BaseModel):
+    codigo: str
+    mensaje: str
+    detalle: dict[str, Any]
+
+
+class RespuestaError(BaseModel):
+    error: DetalleError
+
+
+def respuestas(*estados: int) -> dict[int | str, dict[str, Any]]:
+    """Errores que puede dar un endpoint, para el OpenAPI."""
+    return {estado: {"model": RespuestaError} for estado in estados}
+
+
+RESPUESTAS_COMUNES = respuestas(401, 422, 500)
+
+
+class ErrorAPI(Exception):
+    def __init__(self, estado: int, codigo: str, mensaje: str, **detalle: Any) -> None:
+        self.estado = estado
+        self.codigo = codigo
+        self.mensaje = mensaje
+        self.detalle = detalle
+        super().__init__(mensaje)
+
+
+def _json(estado: int, codigo: str, mensaje: str, detalle: dict[str, Any]) -> JSONResponse:
+    error = DetalleError(codigo=codigo, mensaje=mensaje, detalle=detalle)
+    return JSONResponse(RespuestaError(error=error).model_dump(), estado)
+
+
+def registrar_errores(app: FastAPI) -> None:
+    @app.exception_handler(ErrorAPI)
+    def _(_: Request, e: ErrorAPI) -> JSONResponse:
+        return _json(e.estado, e.codigo, e.mensaje, e.detalle)
+
+    @app.exception_handler(ErrorFF3)
+    def _(_: Request, e: ErrorFF3) -> JSONResponse:
+        return _json(502, "firefly_error", str(e), {})
+
+    @app.exception_handler(ErrorConfig)
+    def _(_: Request, e: ErrorConfig) -> JSONResponse:
+        _log.error("Configuración: %s", e)
+        return _json(500, "interno", "El servidor no está bien configurado.", {})
+
+    @app.exception_handler(RequestValidationError)
+    def _(_: Request, e: RequestValidationError) -> JSONResponse:
+        # Sin el valor recibido: puede ser una contraseña.
+        campos = {
+            ".".join(map(str, err["loc"][1:])) or "cuerpo": (
+                "Falta este campo." if err["type"] == "missing" else "El valor no es válido."
+            )
+            for err in e.errors()
+        }
+        return _json(422, "validacion", "Hay datos inválidos.", {"campos": campos})
+
+    @app.exception_handler(HTTPException)
+    def _(_: Request, e: HTTPException) -> JSONResponse:
+        return _json(e.status_code, "no_encontrado", "La dirección pedida no existe.", {})
+
+    @app.exception_handler(Exception)
+    def _(_: Request, e: Exception) -> JSONResponse:
+        return _json(500, "interno", "Ocurrió un error inesperado.", {})
