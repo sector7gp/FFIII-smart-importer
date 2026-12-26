@@ -9,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from ff3imp import servicio
+from ff3imp import auth, servicio
 from ff3imp.bootstrap import a_yaml
 from ff3imp.categorizar import SIN_CATEGORIA
 from ff3imp.config import Config, ErrorConfig, buscar_raiz, cargar_config
@@ -185,6 +185,17 @@ def bootstrap_rules(
         f"De {p.movimientos} movimientos, las reglas actuales cubren {p.ya_cubiertos};"
         f" con las propuestas serían {p.cubiertos}."
     )
+
+
+@app.command("hash-password")
+def hash_password() -> None:
+    """Genera el hash de una contraseña web, para WEB_PASSWORD_<USUARIO> en el .env."""
+    password = typer.prompt("Contraseña", hide_input=True, confirmation_prompt="Repetila")
+    try:
+        typer.echo(f"'{auth.generar_hash(password)}'")
+    except ValueError as e:
+        typer.echo(f"Error: {e}", err=True)
+        raise typer.Exit(1) from None
 
 
 def _mostrar_plan(p: Plan, todos: bool) -> None:
