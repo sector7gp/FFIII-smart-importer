@@ -5,6 +5,7 @@
   --texto-suave: #565b63;
   --borde: #d5d8dd;
   --acento: #1f5fa8;
+  --error: #b3261e;
 
   color: var(--texto);
   background: var(--fondo);
@@ -41,11 +42,33 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:disabled {
+  color: var(--texto-suave);
+  cursor: default;
+}
+
+input {
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: var(--superficie);
+  border: 1px solid #868c95;
+  border-radius: 4px;
+}
+
+.error {
+  color: var(--error);
+}
+
+button:hover:enabled {
   background: var(--fondo);
 }
 
 :focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: 2px;
+}
+
+.aviso {
+  padding: 1.5rem;
 }
