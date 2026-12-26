@@ -53,6 +53,7 @@ export const es = {
     cargaIncompleta: 'La última carga no se completó. Entrá a Revisar para reintentar.',
     cuentaDe: (archivo: string) => `Cuenta de ${archivo}`,
     asignar: 'Asignar',
+    asignadaPorFormato: 'Cuenta asignada por formato',
     revisar: 'Revisar',
     revisarArchivo: (archivo: string) => `Revisar ${archivo}`,
     descartar: 'Descartar',
@@ -96,6 +97,12 @@ export const es = {
     filtroCargados: 'Cargados',
     sinMovimientos: 'El archivo no tiene movimientos.',
     sinResultados: 'No hay movimientos con este filtro.',
+    cuentaUnica:
+      'El archivo no dice de qué cuenta es: se usó la única tuya que lo acepta. Si no es de esa cuenta, descartalo desde Subir.',
+    cambiarCuenta: 'Cambiar cuenta',
+    guardarCuenta: 'Usar esta cuenta',
+    confirmarCambioCuenta: (cuenta: string) =>
+      `¿Pasar el extracto a «${cuenta}»? Se pierden las correcciones que hayas hecho y se vuelven a buscar duplicados.`,
   },
   filtros: {
     todos: 'Todos',

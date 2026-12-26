@@ -52,6 +52,7 @@ export const en: Textos = {
     cargaIncompleta: 'The last import did not finish. Go to Review to retry.',
     cuentaDe: (archivo) => `Account for ${archivo}`,
     asignar: 'Assign',
+    asignadaPorFormato: 'Account assigned by format',
     revisar: 'Review',
     revisarArchivo: (archivo) => `Review ${archivo}`,
     descartar: 'Discard',
@@ -93,6 +94,12 @@ export const en: Textos = {
     filtroCargados: 'Imported',
     sinMovimientos: 'The file has no transactions.',
     sinResultados: 'No transactions match this filter.',
+    cuentaUnica:
+      'The file does not say which account it belongs to, so your only account that accepts it was used. If that is wrong, discard it from Upload.',
+    cambiarCuenta: 'Change account',
+    guardarCuenta: 'Use this account',
+    confirmarCambioCuenta: (cuenta) =>
+      `Move this statement to “${cuenta}”? Any corrections you made will be lost and duplicates will be checked again.`,
   },
   filtros: {
     todos: 'All',

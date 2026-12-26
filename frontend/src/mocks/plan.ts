@@ -102,7 +102,10 @@ const MOVIMIENTOS: Movimiento[] = [
   },
 ]
 /** Con "pago" en el nombre del archivo, no se sabe desde qué cuenta se pagó `m_1`. */
-function movimientosDe({ archivo }: Subida): Movimiento[] {
+function movimientosDe({ archivo, cuenta }: Subida): Movimiento[] {
+  if (cuenta === 'galicia_ca') {
+    return MOVIMIENTOS.map((m) => (m.id === 'm_1' ? { ...m, contraparte: 'mp_cuenta' } : m))
+  }
   if (!/pago/i.test(archivo)) return MOVIMIENTOS
   return MOVIMIENTOS.map((movimiento) =>
     movimiento.id === 'm_1'
@@ -181,6 +184,7 @@ function terminarCarga(subida: Subida): Subida {
   return {
     ...subida,
     estado: errores.length > 0 ? 'listo_para_revisar' : 'cargado',
+    cuentas_posibles: cargados > 0 ? [] : subida.cuentas_posibles,
     resultado: {
       finalizado: '2026-12-20T10:32:40-03:00',
       cargados,
@@ -215,6 +219,7 @@ export const handlersPlan = [
       return estadoInvalido(subida)
     }
     const yaCargada = subida.estado === 'cargado'
+    if (subida.resumen === null) delete planes[subida.id] // recién leída, o cambió la cuenta
     const movimientos = (planes[subida.id] ??= movimientosDe(subida).map((movimiento) => ({
       ...movimiento,
       cargado: yaCargada && movimiento.estado === 'nuevo',
