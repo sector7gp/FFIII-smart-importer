@@ -1,0 +1,67 @@
+name: publicar-imagen
+
+# Publica la imagen en GHCR solo cuando se pide:
+#   - al pushear un tag de versión:   git tag v0.4.0 && git push origin v0.4.0
+#   - a mano: Actions → publicar-imagen → Run workflow
+# Los merges a main ya no construyen ni publican la imagen.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      arm64:
+        description: "Construir también linux/arm64 (más lento, emulado)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-imagen
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - if: inputs.arm64
+        uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+            type=sha
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ff3imp:prueba
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - run: bash .github/probar-imagen.sh ff3imp:prueba
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ inputs.arm64 && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
