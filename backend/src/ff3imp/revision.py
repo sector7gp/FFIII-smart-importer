@@ -9,6 +9,7 @@ from ff3imp.ff3 import TransaccionFF3
 from ff3imp.modelo import LotePorFuente
 from ff3imp.plan import AJUSTE, POSIBLE_TRANSFERENCIA, Plan, ajuste_dolares, duplicados
 from ff3imp.subidas import EstadoInvalido, FilaSubida
+from ff3imp.transferencias import admite
 
 
 class DatosInvalidos(Exception):
@@ -81,7 +82,7 @@ def _con_contraparte(
         raise DatosInvalidos("contraparte", "Tiene que ser otra cuenta.")
     if cuenta.ff3_id is None:
         raise DatosInvalidos("contraparte", "A esa cuenta le falta el ff3_id en cuentas.yaml.")
-    if cuenta.moneda != m.moneda:
+    if not admite(cuenta, m):
         # El extracto no dice cuánto salió en la otra moneda.
         raise DatosInvalidos("contraparte", f"La cuenta tiene que ser en {m.moneda}.")
     flags = [f for f in m.flags if f not in (SIN_CATEGORIA, POSIBLE_TRANSFERENCIA)]

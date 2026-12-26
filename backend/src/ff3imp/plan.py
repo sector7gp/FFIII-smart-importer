@@ -10,10 +10,11 @@ from typing import Literal
 from pydantic import BaseModel
 
 from ff3imp.config import Cuenta, ErrorConfig, Usuario
-from ff3imp.deteccion import contradice, figura
+from ff3imp.deteccion import contradice
 from ff3imp.ff3 import TransaccionFF3
 from ff3imp.modelo import ControlSaldo, LotePorFuente, Movimiento
 from ff3imp.normalizar import SIN_TARJETA, controlar_saldo, normalizar
+from ff3imp.transferencias import entre_cuentas_propias, otra_cuenta
 
 # Una transferencia puede figurar con fechas distintas en cada cuenta.
 TOLERANCIA = timedelta(days=4)
@@ -22,11 +23,6 @@ AJUSTE = "ajuste_dolares"
 POSIBLE_TRANSFERENCIA = "posible_transferencia"
 
 _PAGO = re.compile(r"^(SU PAGO|PAGO DEL RESUMEN)\b", re.IGNORECASE)
-_CUENTAS_PROPIAS = re.compile(
-    r"^(PAGO TARJETA|(RESCATE|SUSCRIPCION) FIMA|INGRESO DE DINERO|EXTRACCION"
-    r"|TRANSF(ERENCIA|\.)? (DE )?(CTAS?|CUENTAS?) PROPIAS?|COMPRA BURSATIL|COMP\. TITULOS)\b",
-    re.IGNORECASE,
-)
 # El Galicia muestra lo del fin de semana con esa fecha y, al pasar al día hábil, la cambia.
 _CAMBIAN_LA_FECHA = {"galicia_xlsx"}
 
@@ -64,7 +60,7 @@ def armar_plan(
         raise ErrorConfig("El archivo no es de la cuenta elegida: no coincide tarjeta o moneda.")
     tarjeta = cuenta.tarjetas[0] if len(cuenta.tarjetas) == 1 else None
     movimientos = [
-        _como_transferencia(m, cuenta) if _es_pago(m) or _entre_cuentas_propias(m, usuario) else m
+        _como_transferencia(m, usuario) if _es_pago(m) or entre_cuentas_propias(m, usuario) else m
         for m in normalizar(lote, nombre_usuario, clave, tarjeta)
     ]
     propios, coincidentes = duplicados(movimientos, existentes, ids_importados)
@@ -92,8 +88,8 @@ def verificar_contrapartes(plan: Plan) -> None:
         if m.tipo == "transferencia" and m.contraparte is None:
             if m.tarjeta is None:
                 raise ErrorConfig(
-                    "Hay movimientos que parecen transferencias entre tus cuentas: cargá el"
-                    " archivo desde la web, donde se puede indicar la otra cuenta."
+                    "Hay transferencias entre tus cuentas sin la otra cuenta: agregá una regla en"
+                    " cuentas.yaml (transferencias), o cargá el archivo desde la web y elegila."
                 )
             raise ErrorConfig(
                 f"Falta indicar en cuentas.yaml desde qué cuenta se paga {plan.cuenta}"
@@ -106,14 +102,19 @@ def duplicados(
     existentes: Collection[TransaccionFF3],
     ids_importados: Collection[str],
 ) -> tuple[set[str], set[str]]:
-    """Movimientos que ya están en Firefly: los que tienen nuestro id y los que coinciden."""
+    """Movimientos que ya están en Firefly: los que cargó ff3imp, y los que coinciden con otros.
+
+    Entre los primeros está el otro lado de una transferencia, que tiene el id de su extracto.
+    """
     ids = {*ids_importados, *(t.external_id for t in existentes if t.external_id)}
     propios = {m.external_id for m in movimientos if m.external_id in ids}
-    return propios, _coincidentes(
+    coinciden = _coincidentes(
         [m for m in movimientos if m.external_id not in ids],
         [t for t in existentes if t.external_id not in propios],
         ids_importados,
     )
+    de_ff3imp = {id_ for id_, t in coinciden.items() if t.external_id in ids_importados}
+    return propios | de_ff3imp, coinciden.keys() - de_ff3imp
 
 
 def rango(lote: LotePorFuente) -> tuple[date, date]:
@@ -131,17 +132,17 @@ def _coincidentes(
     movimientos: Collection[Movimiento],
     existentes: Collection[TransaccionFF3],
     ids_importados: Collection[str],
-) -> set[str]:
-    """Movimientos que ya están en Firefly con otro id, o sin ninguno.
+) -> dict[str, TransaccionFF3]:
+    """Movimientos que ya están en Firefly con otro id, o sin ninguno, y con cuál coinciden.
 
     Cada transacción de Firefly justifica un solo movimiento. Los de fecha exacta eligen primero,
     para que uno con tolerancia no les saque la suya.
     """
     if not movimientos:
-        return set()
+        return {}
     inicio = min(m.fecha for m in movimientos)
     libres = list(existentes)
-    encontrados = set()
+    encontrados: dict[str, TransaccionFF3] = {}
     for margen in range(TOLERANCIA.days + 1):
         for m in movimientos:
             if m.external_id in encontrados:
@@ -154,8 +155,9 @@ def _coincidentes(
                 and _es_el_mismo(m, t, inicio, t.external_id in ids_importados)
             ]
             if candidatas:
-                libres.remove(max(candidatas, key=lambda t: _mismo_texto(m, t)))
-                encontrados.add(m.external_id)
+                elegida = max(candidatas, key=lambda t: _mismo_texto(m, t))
+                libres.remove(elegida)
+                encontrados[m.external_id] = elegida
     return encontrados
 
 
@@ -182,24 +184,16 @@ def _es_transferencia(m: Movimiento) -> bool:
     return m.tipo == "transferencia" or POSIBLE_TRANSFERENCIA in m.flags or _es_pago(m)
 
 
-def _entre_cuentas_propias(m: Movimiento, usuario: Usuario) -> bool:
-    """En un extracto de cuenta: por el concepto, o porque nombra un dato de otra cuenta propia."""
-    if m.tarjeta is not None:
-        return False
-    propios = [i for c in usuario.cuentas.values() for i in c.identificadores]
-    return bool(_CUENTAS_PROPIAS.match(m.descripcion)) or any(
-        figura(i, m.descripcion) for i in propios
-    )
-
-
 def _es_pago(m: Movimiento) -> bool:
     return m.tarjeta == SIN_TARJETA and m.importe > 0 and bool(_PAGO.match(m.descripcion))
 
 
-def _como_transferencia(m: Movimiento, cuenta: Cuenta) -> Movimiento:
-    return m.model_copy(
-        update={"tipo": "transferencia", "contraparte": cuenta.pagos_desde.get(m.moneda)}
-    )
+def _como_transferencia(m: Movimiento, usuario: Usuario) -> Movimiento:
+    if _es_pago(m):
+        otra = usuario.cuentas[m.cuenta].pagos_desde.get(m.moneda)
+    else:
+        otra = otra_cuenta(m, usuario)
+    return m.model_copy(update={"tipo": "transferencia", "contraparte": otra})
 
 
 def ajuste_dolares(

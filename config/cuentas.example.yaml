@@ -6,12 +6,22 @@
 # identificadores: datos del archivo que indican de quién es (nro. de cuenta, CUIT, CBU/alias),
 #                  también entre comillas.
 # pagos_desde:     en una tarjeta, cuenta desde la que se paga el resumen, por moneda del pago.
+# transferencias:  en una cuenta, cuál es la otra cuenta de una transferencia propia, según la
+#                  descripción (regex, sin distinguir mayúsculas). Gana la primera que coincide.
+#                  Si ninguna coincide y no es evidente, se elige en la web.
 usuarios:
   usuario1:
     token_env: FF3_TOKEN_USUARIO1
     cuentas:
       galicia_ca:
-        { ff3_id: null, moneda: ARS, formato: galicia_xlsx, identificadores: ["<ult7-nro-cuenta>"] }
+        ff3_id: null
+        moneda: ARS
+        formato: galicia_xlsx
+        identificadores: ["<ult7-nro-cuenta>"]
+        transferencias:
+          - { match: "^(RESCATE|SUSCRIPCION) FIMA", cuenta: fima }
+          - { match: "^PAGO TARJETA VISA", cuenta: visa_galicia }
+          - { match: "^INGRESO DE DINERO A CUENTA PROPIA", cuenta: mp_cuenta }
       galicia_ca_usd:
         { ff3_id: null, moneda: USD, formato: galicia_xlsx, identificadores: [] }
       visa_galicia:
