@@ -1,0 +1,11 @@
+.pie {
+  margin-top: auto;
+  padding: 1rem 1.5rem;
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.pie a {
+  color: inherit;
+}

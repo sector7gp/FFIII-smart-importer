@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import { App } from './App'
+import { Pie } from './componentes/Pie'
 import './estilos.css'
 import { crearQueryClient } from './sesion/sesion'
 
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
       {/* HashRouter: con assets relativos, recargar una ruta anidada sigue funcionando. */}
       <HashRouter>
         <App />
+        <Pie />
       </HashRouter>
     </QueryClientProvider>
   </StrictMode>,
