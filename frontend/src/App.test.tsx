@@ -46,10 +46,9 @@ describe('con sesión', () => {
   test('la raíz lleva a Subir y se navega a Historial', async () => {
     iniciarSesionMock('usuario1')
     renderizar()
-    expect(await screen.findByRole('link', { name: 'Subir' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    )
+    // El menú aparece antes de la redirección: hay que esperar a la pantalla.
+    await screen.findByRole('heading', { name: 'Subir extractos' })
+    expect(screen.getByRole('link', { name: 'Subir' })).toHaveAttribute('aria-current', 'page')
     await userEvent.click(screen.getByRole('link', { name: 'Historial' }))
     expect(screen.getByRole('heading', { name: 'Historial' })).toBeVisible()
   })
