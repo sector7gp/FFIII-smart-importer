@@ -3,7 +3,7 @@
 import httpx
 from fastapi import FastAPI
 
-from ff3imp.api import catalogos, sesion
+from ff3imp.api import catalogos, sesion, subidas
 from ff3imp.api.errores import RESPUESTAS_COMUNES, registrar_errores
 from ff3imp.auth import Autenticador
 from ff3imp.config import Config, ErrorConfig, cargar_config
@@ -32,4 +32,5 @@ def crear_app(
     registrar_errores(app)
     app.include_router(sesion.router, prefix="/api")
     app.include_router(catalogos.router, prefix="/api")
+    app.include_router(subidas.router, prefix="/api")
     return app

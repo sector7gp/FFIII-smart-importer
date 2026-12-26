@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from ff3imp.config import ErrorConfig
 from ff3imp.ff3 import ErrorFF3
+from ff3imp.servicio import CuentaNoCoincide, EstadoInvalido, SubidaNoExiste
 
 _log = logging.getLogger(__name__)
 
@@ -55,6 +56,19 @@ def registrar_errores(app: FastAPI) -> None:
     @app.exception_handler(ErrorFF3)
     def _(_: Request, e: ErrorFF3) -> JSONResponse:
         return _json(502, "firefly_error", str(e), {})
+
+    @app.exception_handler(SubidaNoExiste)
+    def _(_: Request, e: SubidaNoExiste) -> JSONResponse:
+        return _json(404, "no_encontrado", "La subida no existe.", {})
+
+    @app.exception_handler(EstadoInvalido)
+    def _(_: Request, e: EstadoInvalido) -> JSONResponse:
+        mensaje = "El estado de la subida no permite esa operación."
+        return _json(409, "estado_invalido", mensaje, {"estado": e.estado})
+
+    @app.exception_handler(CuentaNoCoincide)
+    def _(_: Request, e: CuentaNoCoincide) -> JSONResponse:
+        return _json(409, "cuenta_no_coincide", str(e), {"cuenta": e.cuenta})
 
     @app.exception_handler(ErrorConfig)
     def _(_: Request, e: ErrorConfig) -> JSONResponse:

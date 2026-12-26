@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 from ff3imp.api import crear_app
 from ff3imp.api.catalogos import Categorias, Cuentas
 from ff3imp.api.sesion import COOKIE, DatosLogin, UsuarioLogueado
+from ff3imp.api.subidas import CuentaElegida, ListaSubidas
 from ff3imp.config import ErrorConfig, cargar_config
+from ff3imp.subidas import Subida
 
 CONTRATO = (Path(__file__).resolve().parents[2] / "docs/api.md").read_text("utf-8")
 CUENTAS_FF3 = {
@@ -218,6 +220,10 @@ def test_el_openapi_coincide_con_el_contrato(cliente):
         ("GET", "/api/me", [UsuarioLogueado]),
         ("GET", "/api/cuentas", [Cuentas]),
         ("GET", "/api/categorias", [Categorias]),
+        ("POST", "/api/subidas", [ListaSubidas]),
+        ("GET", "/api/subidas", [ListaSubidas]),
+        ("GET", "/api/subidas/{id}", [Subida]),
+        ("POST", "/api/subidas/{id}/cuenta", [CuentaElegida, Subida]),
     ],
 )
 def test_los_ejemplos_del_contrato_son_validos(metodo, ruta, modelos):
