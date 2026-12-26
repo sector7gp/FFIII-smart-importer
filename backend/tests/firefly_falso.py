@@ -9,6 +9,7 @@ class FireflyFalso:
     def __init__(self) -> None:
         self.transacciones: list[dict] = []
         self.altas = 0
+        self.categorias = ["Hogar", "Salud"]
         self.fallar = {}  # número de alta → respuesta o excepción
         self.transporte = httpx.MockTransport(self._responder)
 
@@ -37,6 +38,9 @@ class FireflyFalso:
         if req.method == "POST":
             return self._crear(json.loads(req.content))
         partes = req.url.path.removeprefix("/api/v1/").split("/")
+        if partes[0] == "categories":
+            nombres = [{"id": n, "attributes": {"name": n}} for n in self.categorias]
+            return self._pagina(nombres)
         if partes[0] == "accounts":
             desde, hasta = req.url.params["start"], req.url.params["end"]
             filas = [
@@ -49,6 +53,10 @@ class FireflyFalso:
             etiqueta = req.url.params["query"].removeprefix('tag_is:"').removesuffix('"')
             filas = [t for t in self.transacciones if etiqueta in t["tags"]]
         datos = [{"id": "1", "attributes": {"transactions": [t]}} for t in filas]
+        return self._pagina(datos)
+
+    @staticmethod
+    def _pagina(datos: list[dict]) -> httpx.Response:
         return httpx.Response(200, json={"data": datos, "meta": {"pagination": {"total_pages": 1}}})
 
     def _crear(self, cuerpo: dict) -> httpx.Response:

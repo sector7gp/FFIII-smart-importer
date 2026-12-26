@@ -8,11 +8,12 @@ import httpx
 from pydantic import BaseModel
 
 from ff3imp.carga import ETIQUETA, transaccion
+from ff3imp.categorizar import categorizar, validar_reglas
 from ff3imp.config import Config, ErrorConfig, Usuario
 from ff3imp.ff3 import CategoriaFF3, ClienteFF3, CuentaFF3, ErrorFF3, RechazoFF3
 from ff3imp.lectores import leer_pdf
 from ff3imp.modelo import Movimiento
-from ff3imp.plan import Plan, armar_plan, rango
+from ff3imp.plan import Fila, Plan, armar_plan, rango
 
 
 class ErrorDeCarga(BaseModel):
@@ -62,7 +63,10 @@ def preparar_plan(
         ff3_id = datos.cuentas[clave].ff3_id
         if ff3_id is None:
             raise ErrorConfig(f"Falta el ff3_id de {clave} en cuentas.yaml.")
-        return armar_plan(
+        reglas = config.reglas.get(usuario, [])
+        if reglas:
+            validar_reglas(reglas, {c.nombre for c in ff3.categorias()})
+        plan = armar_plan(
             lote,
             usuario,
             clave,
@@ -70,6 +74,10 @@ def preparar_plan(
             existentes=ff3.transacciones(ff3_id, *rango(lote)),
             ids_importados=ff3.external_ids(ETIQUETA),
         )
+    filas = [
+        Fila(movimiento=categorizar(f.movimiento, reglas), estado=f.estado) for f in plan.filas
+    ]
+    return plan.model_copy(update={"filas": filas})
 
 
 def cargar(
