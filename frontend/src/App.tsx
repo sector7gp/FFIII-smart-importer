@@ -1,5 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router'
+import { AvisoError } from './componentes/AvisoError'
 import { Layout } from './componentes/Layout'
+import { textoError } from './i18n/errores'
+import { useTextos } from './i18n/idioma'
 import { Historial } from './paginas/Historial'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
@@ -8,22 +11,19 @@ import { Subir } from './paginas/Subir'
 import { useSesion } from './sesion/sesion'
 
 export function App() {
+  const t = useTextos()
   const sesion = useSesion()
 
   if (sesion.data === undefined) {
     return (
       <main className="aviso">
         {sesion.isError ? (
-          <>
-            <p className="error" role="alert">
-              {sesion.error.message}
-            </p>
-            <button type="button" onClick={() => sesion.refetch()}>
-              Reintentar
-            </button>
-          </>
+          <AvisoError
+            mensaje={textoError(t, sesion.error)}
+            onReintentar={() => sesion.refetch()}
+          />
         ) : (
-          <p role="status">Cargando…</p>
+          <p role="status">{t.comun.cargando}</p>
         )}
       </main>
     )

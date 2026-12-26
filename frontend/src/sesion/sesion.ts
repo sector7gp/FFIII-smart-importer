@@ -59,7 +59,7 @@ export function useLogin() {
       await resolver(api.POST('/api/auth/login', { body: credenciales }))
       olvidarDatos(queryClient)
       const usuario = await queryClient.fetchQuery(sesionQuery)
-      if (usuario === null) throw new ErrorApi('No se pudo iniciar la sesión.')
+      if (usuario === null) throw new ErrorApi('login_sin_sesion')
     },
     // No conservar la contraseña en la caché de mutaciones.
     gcTime: 0,

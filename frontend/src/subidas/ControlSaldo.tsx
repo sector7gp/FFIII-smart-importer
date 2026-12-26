@@ -1,17 +1,19 @@
 import type { Subida } from '../api/esquema'
 import { formatearImporte } from '../formato/formato'
+import { useTextos } from '../i18n/idioma'
 
 export function ControlSaldo({ subida: { control_saldo, estado } }: { subida: Subida }) {
+  const t = useTextos()
   if (control_saldo === null) {
     const seLeyo = estado === 'listo_para_revisar' || estado === 'cargando' || estado === 'cargado'
-    return seLeyo ? 'El archivo no trae saldos' : '—'
+    return seLeyo ? t.saldo.sinSaldos : '—'
   }
   return control_saldo.map(({ moneda, cierra, diferencia }) =>
     cierra ? (
-      <div key={moneda}>{moneda}: cierra</div>
+      <div key={moneda}>{t.saldo.cierra(moneda)}</div>
     ) : (
       <div key={moneda} className="error">
-        {moneda}: no cierra, diferencia de {formatearImporte(diferencia, moneda)}
+        {t.saldo.noCierra(moneda, formatearImporte(diferencia, moneda))}
       </div>
     ),
   )

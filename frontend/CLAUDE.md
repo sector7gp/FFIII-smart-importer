@@ -6,4 +6,5 @@
 - Mocks con datos ficticios: nada de nombres, CUIT, cuentas o tarjetas reales.
 - No guardar tokens ni datos financieros en localStorage/sessionStorage; la sesión es la cookie del backend.
 - Importes con formato es-AR (1.234,56) y la moneda; negativos en rojo; fechas dd/mm/aaaa.
+- Textos de la interfaz en `src/i18n/` (`es.ts` y `en.ts`), nunca escritos en los componentes. Importes y fechas van en formato argentino en los dos idiomas.
 - Pantallas simples y sobrias; tablas legibles en notebook.

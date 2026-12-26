@@ -1,25 +1,28 @@
 import { Link } from 'react-router'
 import type { Subida } from '../api/esquema'
 import { AvisoError } from '../componentes/AvisoError'
-import { formatearMomento, formatearPeriodo } from '../formato/formato'
+import { formatearMomento } from '../formato/formato'
 import { Importe } from '../formato/Importe'
+import { Periodo } from '../formato/Periodo'
+import { textoError, textoRechazo } from '../i18n/errores'
+import { useTextos } from '../i18n/idioma'
 import { useNombreCuenta, useSubidas } from '../subidas/subidas'
-import { ESTADOS } from '../subidas/textos'
 
 export function Historial() {
+  const t = useTextos()
   const subidas = useSubidas()
   const nombreCuenta = useNombreCuenta()
 
   return (
     <>
-      <h1>Historial</h1>
-      {subidas.isPending && <p role="status">Cargando…</p>}
+      <h1>{t.historial.titulo}</h1>
+      {subidas.isPending && <p role="status">{t.comun.cargando}</p>}
       {subidas.isError && (
-        <AvisoError mensaje={subidas.error.message} onReintentar={() => subidas.refetch()} />
+        <AvisoError mensaje={textoError(t, subidas.error)} onReintentar={() => subidas.refetch()} />
       )}
       {subidas.data?.length === 0 && (
         <p>
-          Todavía no subiste ningún extracto. <Link to="/subir">Subir el primero</Link>
+          {t.historial.vacio} <Link to="/subir">{t.historial.subirPrimero}</Link>
         </p>
       )}
       {subidas.data !== undefined && subidas.data.length > 0 && (
@@ -27,15 +30,15 @@ export function Historial() {
           <table>
             <thead>
               <tr>
-                <th scope="col">Archivo</th>
-                <th scope="col">Subido</th>
-                <th scope="col">Cuenta</th>
-                <th scope="col">Período</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Movimientos</th>
-                <th scope="col">Entradas</th>
-                <th scope="col">Salidas</th>
-                <th scope="col">Acciones</th>
+                <th scope="col">{t.columnas.archivo}</th>
+                <th scope="col">{t.columnas.subido}</th>
+                <th scope="col">{t.columnas.cuenta}</th>
+                <th scope="col">{t.columnas.periodo}</th>
+                <th scope="col">{t.columnas.estado}</th>
+                <th scope="col">{t.columnas.movimientos}</th>
+                <th scope="col">{t.columnas.entradas}</th>
+                <th scope="col">{t.columnas.salidas}</th>
+                <th scope="col">{t.columnas.acciones}</th>
               </tr>
             </thead>
             <tbody>
@@ -56,6 +59,7 @@ interface PropsFila {
 }
 
 function Fila({ subida, nombreCuenta }: PropsFila) {
+  const t = useTextos()
   const { archivo, estado, cuenta, motivo_rechazo: motivo, resumen } = subida
 
   return (
@@ -63,10 +67,12 @@ function Fila({ subida, nombreCuenta }: PropsFila) {
       <th scope="row">{archivo}</th>
       <td>{formatearMomento(subida.creada)}</td>
       <td>{cuenta === null ? '—' : nombreCuenta(cuenta)}</td>
-      <td>{formatearPeriodo(subida.periodo)}</td>
       <td>
-        <span className={estado === 'rechazado' ? 'error' : undefined}>{ESTADOS[estado]}</span>
-        {motivo && <small>{motivo.mensaje}</small>}
+        <Periodo periodo={subida.periodo} />
+      </td>
+      <td>
+        <span className={estado === 'rechazado' ? 'error' : undefined}>{t.estadosSubida[estado]}</span>
+        {motivo && <small>{textoRechazo(t, motivo)}</small>}
       </td>
       <td>
         <Movimientos subida={subida} />
@@ -91,21 +97,22 @@ function Fila({ subida, nombreCuenta }: PropsFila) {
 
 /** Lo que se cargó o, si todavía no se intentó, lo que hay para cargar. */
 function Movimientos({ subida: { resultado, resumen } }: { subida: Subida }) {
+  const t = useTextos()
   if (resultado) {
     const { cargados, salteados, errores } = resultado
     return (
       <>
-        <div>Cargados: {cargados}</div>
-        <div>Salteados: {salteados}</div>
-        {errores.length > 0 && <div className="error">Con error: {errores.length}</div>}
+        <div>{t.historial.cargados(cargados)}</div>
+        <div>{t.historial.salteados(salteados)}</div>
+        {errores.length > 0 && <div className="error">{t.historial.conError(errores.length)}</div>}
       </>
     )
   }
   if (resumen) {
     return (
       <>
-        <div>Nuevos: {resumen.nuevos}</div>
-        <div>Duplicados: {resumen.duplicados}</div>
+        <div>{t.historial.nuevos(resumen.nuevos)}</div>
+        <div>{t.historial.duplicados(resumen.duplicados)}</div>
       </>
     )
   }
@@ -113,24 +120,25 @@ function Movimientos({ subida: { resultado, resumen } }: { subida: Subida }) {
 }
 
 function Accion({ subida: { id, archivo, estado } }: { subida: Subida }) {
+  const t = useTextos()
   switch (estado) {
     case 'cargado':
     case 'cargando':
       return (
-        <Link to={`/revisar/${id}`} aria-label={`Ver ${archivo}`}>
-          Ver
+        <Link to={`/revisar/${id}`} aria-label={t.historial.verArchivo(archivo)}>
+          {t.historial.ver}
         </Link>
       )
     case 'listo_para_revisar':
       return (
-        <Link to={`/revisar/${id}`} aria-label={`Revisar ${archivo}`}>
-          Revisar
+        <Link to={`/revisar/${id}`} aria-label={t.subir.revisarArchivo(archivo)}>
+          {t.subir.revisar}
         </Link>
       )
     case 'requiere_cuenta':
       return (
-        <Link to="/subir" aria-label={`Elegir la cuenta de ${archivo}`}>
-          Elegir cuenta
+        <Link to="/subir" aria-label={t.historial.elegirCuentaDe(archivo)}>
+          {t.historial.elegirCuenta}
         </Link>
       )
     default:

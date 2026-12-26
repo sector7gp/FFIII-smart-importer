@@ -1,0 +1,16 @@
+.selector {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.selector button {
+  padding: 0.15rem 0.5rem;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+  border-color: transparent;
+}
+
+.selector button[aria-pressed='true'] {
+  color: var(--acento);
+  border-color: var(--acento);
+}

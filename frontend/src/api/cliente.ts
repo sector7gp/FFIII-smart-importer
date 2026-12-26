@@ -8,13 +8,15 @@ export const api = createClient<paths>({
 })
 
 export class ErrorApi extends Error {
-  /** `codigo` del error de la API, o `null` si no lo mandó ella. */
-  readonly codigo: string | null
+  /** `codigo` de la API o, si no lo mandó ella, `sin_conexion`, `http` o `login_sin_sesion`. */
+  readonly codigo: string
+  readonly status: number | null
 
-  constructor(mensaje: string, codigo: string | null = null) {
+  constructor(codigo: string, mensaje = codigo, status: number | null = null) {
     super(mensaje)
     this.name = 'ErrorApi'
     this.codigo = codigo
+    this.status = status
   }
 }
 
@@ -22,7 +24,7 @@ export function esSinSesion(error: unknown): boolean {
   return error instanceof ErrorApi && error.codigo === 'no_autenticado'
 }
 
-/** Espera una llamada de `api` y convierte cualquier falla en un `ErrorApi` con mensaje para mostrar. */
+/** Espera una llamada de `api` y convierte cualquier falla en un `ErrorApi`. */
 export async function resolver<T>(
   llamada: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
@@ -30,16 +32,13 @@ export async function resolver<T>(
   try {
     resultado = await llamada
   } catch {
-    throw new ErrorApi('No se pudo conectar con el servidor.')
+    throw new ErrorApi('sin_conexion')
   }
   const { data, error, response } = resultado
   if (!response.ok) {
     // Un proxy caído, por ejemplo, responde sin el cuerpo de error de la API.
     const deApi = (error as Partial<CuerpoError> | undefined)?.error
-    throw new ErrorApi(
-      deApi?.mensaje ?? `El servidor respondió con un error (${response.status}).`,
-      deApi?.codigo,
-    )
+    throw new ErrorApi(deApi?.codigo ?? 'http', deApi?.mensaje, response.status)
   }
   return data as T
 }

@@ -1,8 +1,12 @@
 import type { FormEvent } from 'react'
+import { SelectorIdioma } from '../componentes/SelectorIdioma'
+import { textoError } from '../i18n/errores'
+import { useTextos } from '../i18n/idioma'
 import { useLogin } from '../sesion/sesion'
 import estilos from './Login.module.css'
 
 export function Login() {
+  const t = useTextos()
   const login = useLogin()
 
   function enviar(evento: FormEvent<HTMLFormElement>) {
@@ -19,21 +23,22 @@ export function Login() {
       <form className={estilos.formulario} onSubmit={enviar}>
         <h1>ff3-importer</h1>
         <label>
-          Usuario
+          {t.login.usuario}
           <input name="usuario" autoComplete="username" autoCapitalize="none" required autoFocus />
         </label>
         <label>
-          Contraseña
+          {t.login.password}
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
         {login.isError && (
           <p className="error" role="alert">
-            {login.error.message}
+            {textoError(t, login.error)}
           </p>
         )}
         <button type="submit" disabled={login.isPending}>
-          {login.isPending ? 'Ingresando…' : 'Ingresar'}
+          {login.isPending ? t.login.ingresando : t.login.ingresar}
         </button>
+        <SelectorIdioma />
       </form>
     </main>
   )
