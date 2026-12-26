@@ -101,6 +101,7 @@ class Config(_Modelo):
     ff3_url: str
     usuarios: dict[str, Usuario]
     tokens: dict[str, SecretStr]
+    datos: Path  # carpeta de datos locales, ignorada por git
     reglas: dict[str, list[Regla]] = {}
     # Solo los usa la API: la CLI funciona sin ellos.
     secreto_sesion: SecretStr | None = None
@@ -158,6 +159,7 @@ def cargar_config(raiz: Path | None = None) -> Config:
         ff3_url=url,
         usuarios=usuarios,
         tokens=tokens,
+        datos=raiz / "data",
         reglas=reglas,
         secreto_sesion=secreto("WEB_SESSION_SECRET"),
         passwords=passwords,

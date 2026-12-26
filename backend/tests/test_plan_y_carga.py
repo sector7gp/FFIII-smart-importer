@@ -1,71 +1,12 @@
 """Flujo completo contra un Firefly en memoria, con los resúmenes ficticios."""
 
 import re
-from pathlib import Path
 
 import httpx
 import pytest
-from firefly_falso import FireflyFalso
+from firefly_falso import FIXTURES
 
-from ff3imp import servicio
-from ff3imp.config import ErrorConfig, cargar_config
-
-FIXTURES = Path(__file__).parent / "fixtures"
-CUENTAS = """
-usuarios:
-  usuario1:
-    token_env: FF3_TOKEN_USUARIO1
-    cuentas:
-      caja: { ff3_id: 1, moneda: ARS, formato: null }
-      caja_usd: { ff3_id: 2, moneda: USD, formato: null }
-      visa:
-        ff3_id: 3
-        moneda: ARS
-        formato: [visa_galicia_v1, visa_galicia_v2]
-        tarjetas: ["1111", "2222"]
-        pagos_desde: { ARS: caja, USD: caja_usd }
-      nacion: { ff3_id: 4, moneda: ARS, formato: visa_nacion, tarjetas: ["9999"] }
-      mp: { ff3_id: 5, moneda: ARS, formato: mp_mastercard_pdf, tarjetas: ["4444"] }
-"""
-
-
-@pytest.fixture
-def ff3():
-    return FireflyFalso()
-
-
-REGLAS = """
-usuario1:
-  - { match: "^tienda", categoria: Hogar }
-  - { match: "EJEMPLO|PAGO", categoria: Salud }
-"""
-
-
-@pytest.fixture
-def config(raiz):
-    (raiz / "config/cuentas.yaml").write_text(CUENTAS)
-    (raiz / "config/reglas.yaml").write_text(REGLAS)
-    return cargar_config(raiz)
-
-
-@pytest.fixture
-def planear(config, ff3, monkeypatch):
-    monkeypatch.setattr(
-        "ff3imp.lectores.texto_de_pdf", lambda ruta: (FIXTURES / f"{ruta.stem}.txt").read_text()
-    )
-
-    def _planear(formato="visa_galicia_v1", **opciones):
-        archivo = Path(f"{formato}.pdf")
-        return servicio.preparar_plan(
-            config, "usuario1", archivo, transporte=ff3.transporte, **opciones
-        )
-
-    return _planear
-
-
-@pytest.fixture
-def cargar(config, ff3):
-    return lambda plan: servicio.cargar(config, plan, transporte=ff3.transporte)
+from ff3imp.config import ErrorConfig
 
 
 def previa(ff3, fecha, importe, **campos):
@@ -110,8 +51,10 @@ def test_dos_resumenes_seguidos_dejan_el_saldo_del_ultimo(planear, cargar, ff3):
 
 def test_todo_lleva_etiqueta_y_external_id(planear, cargar, ff3):
     r = cargar(planear())
-    assert re.fullmatch(r"ff3-importer-\d{4}-\d\d-\d\d-\d{6}", r.etiqueta)
-    assert all(t["tags"] == ["ff3-importer", r.etiqueta] for t in ff3.transacciones)
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d-\d\d-lote-001", r.lote)
+    assert all(t["tags"] == ["ff3imp", f"ff3imp:{r.lote}"] for t in ff3.transacciones)
+    notas = f"Fuente: visa_galicia_v1.pdf | lote {r.lote}"
+    assert all(t["notes"].startswith(notas) for t in ff3.transacciones)
     assert len({t["external_id"] for t in ff3.transacciones}) == 10
 
 

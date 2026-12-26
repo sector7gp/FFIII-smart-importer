@@ -3,6 +3,10 @@ from pathlib import Path
 
 import bcrypt
 import pytest
+from firefly_falso import FIXTURES, FireflyFalso
+
+from ff3imp import servicio
+from ff3imp.config import cargar_config
 
 CUENTAS = """
 usuarios:
@@ -45,3 +49,62 @@ def hash_uno() -> str:
 @pytest.fixture(scope="session")
 def hash_dos() -> str:
     return bcrypt.hashpw(b"clave-dos", bcrypt.gensalt(4)).decode()
+
+
+# Flujo de carga contra un Firefly en memoria
+
+CUENTAS_CARGA = """
+usuarios:
+  usuario1:
+    token_env: FF3_TOKEN_USUARIO1
+    cuentas:
+      caja: { ff3_id: 1, moneda: ARS, formato: null }
+      caja_usd: { ff3_id: 2, moneda: USD, formato: null }
+      visa:
+        ff3_id: 3
+        moneda: ARS
+        formato: [visa_galicia_v1, visa_galicia_v2]
+        tarjetas: ["1111", "2222"]
+        pagos_desde: { ARS: caja, USD: caja_usd }
+      nacion: { ff3_id: 4, moneda: ARS, formato: visa_nacion, tarjetas: ["9999"] }
+      mp: { ff3_id: 5, moneda: ARS, formato: mp_mastercard_pdf, tarjetas: ["4444"] }
+"""
+
+
+@pytest.fixture
+def ff3():
+    return FireflyFalso()
+
+
+REGLAS = """
+usuario1:
+  - { match: "^tienda", categoria: Hogar }
+  - { match: "EJEMPLO|PAGO", categoria: Salud }
+"""
+
+
+@pytest.fixture
+def config(raiz):
+    (raiz / "config/cuentas.yaml").write_text(CUENTAS_CARGA)
+    (raiz / "config/reglas.yaml").write_text(REGLAS)
+    return cargar_config(raiz)
+
+
+@pytest.fixture
+def planear(config, ff3, monkeypatch):
+    monkeypatch.setattr(
+        "ff3imp.lectores.texto_de_pdf", lambda ruta: (FIXTURES / f"{ruta.stem}.txt").read_text()
+    )
+
+    def _planear(formato="visa_galicia_v1", **opciones):
+        archivo = Path(f"{formato}.pdf")
+        return servicio.preparar_plan(
+            config, "usuario1", archivo, transporte=ff3.transporte, **opciones
+        )
+
+    return _planear
+
+
+@pytest.fixture
+def cargar(config, ff3):
+    return lambda plan: servicio.cargar(config, plan, transporte=ff3.transporte)

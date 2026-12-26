@@ -17,6 +17,7 @@ from ff3imp.ff3 import ErrorFF3
 from ff3imp.lectores import ErrorLectura, FormatoDesconocido
 from ff3imp.normalizar import ErrorSaldo
 from ff3imp.plan import Plan
+from ff3imp.registro import ErrorRegistro
 
 # Sin variables locales en los tracebacks: podrían mostrar un token.
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
@@ -35,7 +36,14 @@ OpcionAnio = Annotated[
 def _errores() -> Iterator[None]:
     try:
         yield
-    except (ErrorConfig, ErrorFF3, ErrorLectura, ErrorSaldo, FormatoDesconocido) as e:
+    except (
+        ErrorConfig,
+        ErrorFF3,
+        ErrorLectura,
+        ErrorRegistro,
+        ErrorSaldo,
+        FormatoDesconocido,
+    ) as e:
         typer.echo(f"Error: {e}", err=True)
         raise typer.Exit(1) from None
 
@@ -100,7 +108,7 @@ def push(
             pregunta = f"¿Cargar {len(p.nuevos)} movimientos en {config.ff3_url}?"
             typer.confirm(pregunta, abort=True)
         r = servicio.cargar(config, p)
-    typer.echo(f"Cargados: {r.cargados}. Etiqueta de esta carga: {r.etiqueta}")
+    typer.echo(f"Cargados: {r.cargados}. Lote: {r.lote}")
     for e in r.errores:
         m = e.movimiento
         typer.echo(f"Error en {m.fecha:%d/%m/%Y} {m.descripcion}: {e.mensaje}", err=True)
@@ -108,6 +116,47 @@ def push(
         typer.echo(f"La carga se cortó: faltaron {r.sin_intentar} movimientos.", err=True)
     if r.errores:
         raise typer.Exit(1)
+
+
+@app.command()
+def rollback(
+    lote: Annotated[str, typer.Option("--lote", help="Id del lote, como lo muestra push.")],
+    user: OpcionUsuario,
+    yes: Annotated[bool, typer.Option("--yes", help="No pide confirmación.")] = False,
+) -> None:
+    """Borra de Firefly las transacciones que creó una carga."""
+    with _errores():
+        config = cargar_config()
+        p = servicio.preparar_rollback(config, user, lote)
+        typer.echo(
+            f"Lote {p.lote.id}: {p.lote.archivo}, cuenta {p.lote.cuenta},"
+            f" {p.lote.cantidad} transacciones creadas"
+        )
+        if p.sin_registrar:
+            typer.echo(
+                "Tienen el tag del lote pero no están en el registro, así que no se borran:"
+                f" {', '.join(p.sin_registrar)}",
+                err=True,
+            )
+        if p.lote.revertido:
+            typer.echo(f"Ya se revirtió el {p.lote.revertido:%d/%m/%Y %H:%M}.")
+            return
+        if faltan := len(p.lote.pendientes) - len(p.a_borrar):
+            typer.echo(f"{faltan} ya no están en Firefly o no tienen el tag del lote.")
+        if not yes:
+            pregunta = f"¿Borrar {len(p.a_borrar)} transacciones de {config.ff3_url}?"
+            typer.confirm(pregunta, abort=True)
+        r = servicio.revertir(config, p)
+    typer.echo(f"Borradas: {r.borradas}. Ya no estaban: {r.no_estaban}.")
+    if r.sin_tag:
+        typer.echo(
+            f"No se borraron porque no tienen el tag del lote: {', '.join(r.sin_tag)}", err=True
+        )
+    if r.error:
+        typer.echo(f"El rollback se cortó: {r.error} Volvé a correrlo para terminar.", err=True)
+    if not r.revertido:
+        raise typer.Exit(1)
+    typer.echo("Lote revertido.")
 
 
 @app.command("bootstrap-rules")

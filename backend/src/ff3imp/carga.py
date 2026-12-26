@@ -6,12 +6,16 @@ from ff3imp.config import Cuenta, ErrorConfig, Usuario
 from ff3imp.modelo import Movimiento
 from ff3imp.plan import CENTAVO
 
-ETIQUETA = "ff3-importer"
+ETIQUETA = "ff3imp"
 # Una sola cuenta para todos los gastos: el comercio queda en la descripción.
 CUENTA_GASTOS = "Gastos"
 
 
-def transaccion(m: Movimiento, usuario: Usuario, etiqueta_carga: str) -> dict[str, Any]:
+def etiqueta_de(lote_id: str) -> str:
+    return f"{ETIQUETA}:{lote_id}"
+
+
+def transaccion(m: Movimiento, usuario: Usuario, lote_id: str) -> dict[str, Any]:
     propia = usuario.cuentas[m.cuenta]
     otra = usuario.cuentas[m.contraparte] if m.contraparte else None
     sale = m.importe < 0
@@ -19,8 +23,8 @@ def transaccion(m: Movimiento, usuario: Usuario, etiqueta_carga: str) -> dict[st
         "date": m.fecha.isoformat(),
         "description": f"{m.descripcion} {m.cuota}" if m.cuota else m.descripcion,
         "external_id": m.external_id,
-        "tags": [ETIQUETA, etiqueta_carga],
-        "notes": _notas(m),
+        "tags": [ETIQUETA, etiqueta_de(lote_id)],
+        "notes": _notas(m, lote_id),
     }
     if m.categoria:
         cuerpo["category_name"] = m.categoria
@@ -66,8 +70,8 @@ def _id(cuenta: Cuenta) -> str:
     return cuenta.ff3_id
 
 
-def _notas(m: Movimiento) -> str:
-    partes = [f"Fuente: {m.archivo}"]
+def _notas(m: Movimiento, lote_id: str) -> str:
+    partes = [f"Fuente: {m.archivo}", f"lote {lote_id}"]
     if m.comprobante:
         partes.append(f"comprobante {m.comprobante}")
     if m.fecha_original != m.fecha:

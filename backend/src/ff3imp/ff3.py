@@ -22,6 +22,14 @@ class RechazoFF3(ErrorFF3):
     """Firefly rechazó un alta por sus datos: las demás pueden seguir."""
 
 
+class NoExisteFF3(ErrorFF3):
+    """La transacción pedida no existe."""
+
+
+class NoAutorizadoFF3(ErrorFF3):
+    """Firefly respondió 401: rechazó el token o, en un pedido por id, no existe."""
+
+
 class CuentaFF3(BaseModel):
     id: str
     nombre: str
@@ -115,6 +123,31 @@ class ClienteFF3:
             if t.get("category_name") and t.get("type") in ("withdrawal", "deposit")
         ]
 
+    def ids_con_etiqueta(self, etiqueta: str) -> set[str]:
+        """Ids de las transacciones que tienen la etiqueta."""
+        filas = self._listar("search/transactions", query=f'tag_is:"{etiqueta}"')
+        return {str(id_) for id_, atributos in filas if _todas_con(etiqueta, atributos)}
+
+    def tiene_etiqueta(self, id_: str, etiqueta: str) -> bool:
+        """Si es una transacción dividida, la tienen que tener todas sus partes."""
+        try:
+            atributos = self._get(f"transactions/{id_}", {})["data"]["attributes"]
+            return _todas_con(etiqueta, atributos)
+        except NoAutorizadoFF3:
+            # Firefly responde lo mismo si no existe que si el token no sirve. Si el token
+            # tampoco sirve para esto otro, el error sale de acá.
+            self._get("about", {})
+            raise NoExisteFF3(f"La transacción {id_} no existe en Firefly.") from None
+        except (AttributeError, KeyError, TypeError):
+            raise ErrorFF3("Firefly devolvió datos con un formato inesperado.") from None
+
+    def borrar(self, id_: str) -> None:
+        try:
+            resp = self._http.delete(f"transactions/{id_}")
+        except httpx.TransportError as e:
+            raise ErrorFF3(f"Se cortó la conexión con Firefly ({type(e).__name__}).") from None
+        self._verificar(resp)
+
     def external_ids(self, etiqueta: str) -> set[str]:
         """`external_id` de todo lo que tiene la etiqueta, sin importar la fecha ni la cuenta."""
         filas = self._listar("search/transactions", query=f'tag_is:"{etiqueta}"')
@@ -124,8 +157,11 @@ class ClienteFF3:
             if t.get("external_id") and etiqueta in (t.get("tags") or [])
         }
 
-    def crear(self, transaccion: dict[str, Any]) -> None:
-        """Alta de una transacción. Sin reintentos: repetirla a ciegas podría duplicarla."""
+    def crear(self, transaccion: dict[str, Any]) -> str:
+        """Crea una transacción y devuelve su id.
+
+        Sin reintentos: repetirla a ciegas podría duplicarla.
+        """
         cuerpo = {
             "error_if_duplicate_hash": True,
             "apply_rules": True,
@@ -140,7 +176,10 @@ class ClienteFF3:
             ) from None
         if resp.status_code == 422:
             raise RechazoFF3(f"Firefly rechazó el movimiento: {_mensaje(resp)}")
-        self._leer(resp)
+        try:
+            return str(self._leer(resp)["data"]["id"])
+        except (KeyError, TypeError):
+            raise ErrorFF3("Firefly creó el movimiento pero no informó su id.") from None
 
     @staticmethod
     def _modelo[M: BaseModel](modelo: type[M], **campos: Any) -> M:
@@ -185,13 +224,19 @@ class ClienteFF3:
         raise error
 
     @staticmethod
-    def _leer(resp: httpx.Response) -> Any:
-        if resp.status_code in (401, 403):
-            raise ErrorFF3(f"Firefly rechazó el token ({resp.status_code}).")
+    def _verificar(resp: httpx.Response) -> None:
+        if resp.status_code == 401:
+            raise NoAutorizadoFF3("Firefly rechazó el token (401).")
+        if resp.status_code == 403:
+            raise ErrorFF3("Firefly rechazó el token (403).")
         if resp.is_redirect:
             raise ErrorFF3("Firefly redirigió el pedido: revisá FF3_URL (http/https) y el token.")
         if not resp.is_success:
             raise ErrorFF3(f"Firefly respondió {resp.status_code}: revisá FF3_URL.")
+
+    @classmethod
+    def _leer(cls, resp: httpx.Response) -> Any:
+        cls._verificar(resp)
         try:
             return resp.json()
         except ValueError:
@@ -202,6 +247,11 @@ def _partes(filas: Iterable[tuple[Any, dict[str, Any]]]) -> Iterator[dict[str, A
     """Firefly agrupa las transacciones divididas: las recorre de a una."""
     for _, atributos in filas:
         yield from atributos.get("transactions", [])
+
+
+def _todas_con(etiqueta: str, atributos: dict[str, Any]) -> bool:
+    partes = atributos.get("transactions") or []
+    return bool(partes) and all(etiqueta in (t.get("tags") or []) for t in partes)
 
 
 def _transaccion(t: dict[str, Any], cuenta_id: str) -> TransaccionFF3:
