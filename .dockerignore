@@ -1,0 +1,10 @@
+# Lista cerrada: solo entra lo que se necesita. Así ni .env ni config/ ni data/ llegan al build.
+*
+!backend/pyproject.toml
+!backend/src
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*
+**/.DS_Store

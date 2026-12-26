@@ -1,0 +1,32 @@
+# Instalación, en una carpeta del servidor que tenga este archivo:
+#   1. mkdir -p config data
+#   2. Copiar ahí .env, config/cuentas.yaml y config/reglas.yaml. Tienen que existir antes de
+#      arrancar: si falta .env, Docker crea una carpeta con ese nombre.
+#   3. docker compose up -d
+#
+# Actualizar:  docker compose pull && docker compose up -d
+# Volver a una versión anterior: FF3IMP_IMAGEN=ghcr.io/sector7gp/ffiii-smart-importer:sha-<commit>
+#   en el .env, y docker compose up -d.
+# Comandos:    docker compose exec ff3imp ff3imp accounts --user usuario1
+#
+# data/ tiene el historial, los archivos subidos y el registro que usa `rollback`: respaldarla.
+# No exponer el puerto a internet: usarlo en la red local o detrás de un proxy con HTTPS.
+services:
+  ff3imp:
+    image: ${FF3IMP_IMAGEN:-ghcr.io/sector7gp/ffiii-smart-importer:latest}
+    container_name: ff3imp
+    # El dueño de .env, config/ y data/ en el servidor (`id -u` e `id -g`). Van en el .env.
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${PUERTO:-8000}:8000"
+    volumes:
+      # Montado, y no con env_file, para que los hashes con "$" lleguen intactos.
+      - ./.env:/app/.env:ro
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from ff3imp import servicio
 from ff3imp.api import catalogos, sesion, subidas
 from ff3imp.api.errores import RESPUESTAS_COMUNES, registrar_errores
+from ff3imp.api.front import montar_front
 from ff3imp.auth import Autenticador
 from ff3imp.config import Config, ErrorConfig, cargar_config
 
@@ -35,4 +36,6 @@ def crear_app(
     app.include_router(sesion.router, prefix="/api")
     app.include_router(catalogos.router, prefix="/api")
     app.include_router(subidas.router, prefix="/api")
+    if config.front:
+        montar_front(app, config.front)  # al final: atiende todo lo que no es de la API
     return app
