@@ -123,7 +123,10 @@ def test_cuerpo_de_cada_tipo_de_movimiento(planear, cargar, ff3):
         "2026-10-15",
         "65000.00",
     )
-    assert campos("TIENDA EJEMPLO 07/12", "destination_name") == ("TIENDA EJEMPLO",)
+    assert campos("TIENDA EJEMPLO 07/12", "destination_name") == ("Gastos",)
+    devolucion = por_descripcion["DEV.IMP. RG 5617 30%( 33333,33)"]
+    assert (devolucion["type"], devolucion["destination_id"]) == ("deposit", "3")
+    assert "source_name" not in devolucion
     assert "compra del 15/04/2026" in por_descripcion["TIENDA EJEMPLO 07/12"]["notes"]
     assert campos("SERVICIO WEB EJEMPLO", *importes) == ("ARS", "0.01", "USD", "6.77")
     assert campos("SU PAGO EN PESOS", *cuentas) == ("transfer", "1", "3")

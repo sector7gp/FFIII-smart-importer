@@ -7,6 +7,8 @@ from ff3imp.modelo import Movimiento
 from ff3imp.plan import CENTAVO
 
 ETIQUETA = "ff3-importer"
+# Una sola cuenta para todos los gastos: el comercio queda en la descripción.
+CUENTA_GASTOS = "Gastos"
 
 
 def transaccion(m: Movimiento, usuario: Usuario, etiqueta_carga: str) -> dict[str, Any]:
@@ -35,12 +37,12 @@ def transaccion(m: Movimiento, usuario: Usuario, etiqueta_carga: str) -> dict[st
         cuerpo |= {
             "type": "withdrawal",
             "source_id": _id(propia),
-            "destination_name": m.descripcion,
+            "destination_name": CUENTA_GASTOS,
         }
     else:
+        # Sin origen, Firefly usa la cuenta de efectivo en vez de crear una de ingresos.
         cuerpo |= {
             "type": "deposit",
-            "source_name": m.descripcion,
             "destination_id": _id(propia),
         }
     return cuerpo | _importes(m, propia.moneda, m.moneda)
