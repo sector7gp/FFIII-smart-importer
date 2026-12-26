@@ -19,6 +19,10 @@ class ErrorLectura(Exception):
     """Se reconoció el formato, pero no se pudo leer. El mensaje no incluye datos del archivo."""
 
 
+class FaltaPdftotext(ErrorLectura):
+    """Problema de la instalación, no del archivo."""
+
+
 class LectorPDF(Protocol):
     formato: str
 
@@ -36,7 +40,7 @@ def texto_de_pdf(ruta: Path) -> str:
             timeout=60,
         )
     except FileNotFoundError:
-        raise ErrorLectura("Falta instalar pdftotext (paquete poppler).") from None
+        raise FaltaPdftotext("Falta instalar pdftotext (paquete poppler).") from None
     except subprocess.TimeoutExpired:
         raise ErrorLectura("El PDF tardó demasiado en leerse.") from None
     if r.returncode != 0:

@@ -8,9 +8,10 @@ import pytest
 from typer.testing import CliRunner
 
 from ff3imp import servicio
+from ff3imp.bd import ErrorRegistro
 from ff3imp.cli import app
 from ff3imp.config import ErrorConfig
-from ff3imp.registro import ErrorRegistro, Registro
+from ff3imp.registro import Registro
 
 AHORA = datetime.fromisoformat("2026-12-26T14:05:30-03:00")
 

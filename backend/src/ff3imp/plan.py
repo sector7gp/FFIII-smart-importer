@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from ff3imp.config import Cuenta, ErrorConfig, Usuario
+from ff3imp.deteccion import contradice
 from ff3imp.ff3 import TransaccionFF3
 from ff3imp.modelo import ControlSaldo, LotePorFuente, Movimiento
 from ff3imp.normalizar import SIN_TARJETA, controlar_saldo, normalizar
@@ -48,7 +49,8 @@ def armar_plan(
 ) -> Plan:
     """`existentes`: lo que tiene la cuenta en Firefly. `ids_importados`: lo que cargó ff3imp."""
     cuenta = usuario.cuentas[clave]
-    _verificar_tarjetas(lote, cuenta)
+    if contradice(lote, cuenta):
+        raise ErrorConfig("El resumen es de una tarjeta que no está en la cuenta elegida.")
     tarjeta = cuenta.tarjetas[0] if len(cuenta.tarjetas) == 1 else None
     movimientos = [
         _como_transferencia(m, cuenta) if _es_pago(m) else m
@@ -129,12 +131,6 @@ def _como_transferencia(m: Movimiento, cuenta: Cuenta) -> Movimiento:
     return m.model_copy(
         update={"tipo": "transferencia", "contraparte": cuenta.pagos_desde.get(m.moneda)}
     )
-
-
-def _verificar_tarjetas(lote: LotePorFuente, cuenta: Cuenta) -> None:
-    del_archivo = {m.tarjeta for m in lote.movimientos if m.tarjeta}
-    if del_archivo and cuenta.tarjetas and not del_archivo & set(cuenta.tarjetas):
-        raise ErrorConfig("El resumen es de una tarjeta que no está en la cuenta elegida.")
 
 
 def _ajuste_dolares(

@@ -1,0 +1,75 @@
+"""De quién es un archivo y a qué cuenta corresponde (PLAN.md §14)."""
+
+import re
+from collections.abc import Callable, Mapping
+
+from pydantic import BaseModel
+
+from ff3imp.config import Cuenta, Usuario
+from ff3imp.modelo import LotePorFuente
+
+
+class Deteccion(BaseModel):
+    """Con `cuenta`, se asigna sola. Con `ajena`, es de otro usuario. Si no, hay que elegir entre
+    `posibles`; vacía, no hay ninguna."""
+
+    cuenta: str | None = None
+    ajena: str | None = None
+    posibles: list[str] = []
+
+
+def detectar(
+    lote: LotePorFuente, texto: str, usuario: str, usuarios: Mapping[str, Usuario]
+) -> Deteccion:
+    """Busca la cuenta entre las que aceptan el formato, de todos los usuarios.
+
+    Los últimos 4 de la tarjeta mandan sobre los demás identificadores: un CUIT puede figurar en
+    resúmenes de cuentas distintas.
+    """
+    candidatas = [
+        (nombre, clave, cuenta)
+        for nombre, datos in usuarios.items()
+        for clave, cuenta in datos.cuentas.items()
+        if lote.fuente in cuenta.formato
+    ]
+    tarjetas = _tarjetas(lote)
+    pruebas: tuple[Callable[[Cuenta], bool], ...] = (
+        lambda c: bool(tarjetas & set(c.tarjetas)),
+        lambda c: not contradice(lote, c) and any(_figura(i, texto) for i in c.identificadores),
+    )
+    for coincide in pruebas:
+        encontradas = [(n, clave) for n, clave, cuenta in candidatas if coincide(cuenta)]
+        if not encontradas:
+            continue
+        propias = [clave for n, clave in encontradas if n == usuario]
+        if not propias:
+            return Deteccion(ajena=encontradas[0][1])
+        if len(encontradas) == 1:
+            return Deteccion(cuenta=propias[0])
+        return Deteccion(posibles=propias)
+    return Deteccion(
+        posibles=[
+            clave
+            for n, clave, cuenta in candidatas
+            if n == usuario and not contradice(lote, cuenta)
+        ]
+    )
+
+
+def contradice(lote: LotePorFuente, cuenta: Cuenta) -> bool:
+    """El archivo nombra tarjetas y ninguna es de la cuenta."""
+    del_archivo = _tarjetas(lote)
+    return bool(del_archivo and cuenta.tarjetas and not del_archivo & set(cuenta.tarjetas))
+
+
+def _tarjetas(lote: LotePorFuente) -> set[str]:
+    return {m.tarjeta for m in lote.movimientos if m.tarjeta}
+
+
+def _figura(identificador: str, texto: str) -> bool:
+    """Lo busca entero y sin importar los separadores: 20-12345678-9 y 20123456789 son iguales."""
+    caracteres = [re.escape(c) for c in identificador if c.isalnum()]
+    if not caracteres:
+        return False
+    patron = r"[-./ ]?".join(caracteres)
+    return re.search(rf"(?<![^\W_]){patron}(?![^\W_])", texto, re.IGNORECASE) is not None
