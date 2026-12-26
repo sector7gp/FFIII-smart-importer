@@ -43,42 +43,8 @@ class _Modelo(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Cuenta(_Modelo):
-    ff3_id: Annotated[str | None, BeforeValidator(_id_a_texto)] = None
-    moneda: Moneda
-    # Lectores que acepta la cuenta; vacía = solo contraparte de transferencias.
-    formato: Annotated[list[str], BeforeValidator(_a_lista)]
-    # Solo texto: sin comillas, YAML lee 0123 como un número y pierde los ceros.
-    tarjetas: list[str] = []
-    identificadores: list[str] = []
-    # Tarjetas: cuenta desde la que se paga el resumen, por moneda del pago.
-    pagos_desde: dict[Moneda, str] = {}
-
-
-class Usuario(_Modelo):
-    token_env: str
-    cuentas: dict[str, Cuenta] = {}
-
-    @model_validator(mode="after")
-    def _pagos_desde_validos(self) -> Self:
-        for clave, cuenta in self.cuentas.items():
-            for moneda, origen in cuenta.pagos_desde.items():
-                if origen == clave or origen not in self.cuentas:
-                    raise ValueError(f"pagos_desde de {clave} no nombra otra cuenta del usuario")
-                if self.cuentas[origen].moneda != moneda:
-                    raise ValueError(
-                        f"pagos_desde de {clave}: la cuenta para {moneda} no es {moneda}"
-                    )
-        return self
-
-
-class _ArchivoCuentas(_Modelo):
-    usuarios: dict[str, Usuario]
-
-
-class Regla(_Modelo):
+class _Patron(_Modelo):
     match: str  # regex sobre la descripción, sin distinguir mayúsculas
-    categoria: str
 
     @field_validator("match")
     @classmethod
@@ -91,6 +57,52 @@ class Regla(_Modelo):
 
     def coincide(self, descripcion: str) -> bool:
         return re.search(self.match, descripcion, re.IGNORECASE) is not None
+
+
+class Regla(_Patron):
+    categoria: str
+
+
+class ReglaTransferencia(_Patron):
+    cuenta: str  # la otra cuenta
+
+
+class Cuenta(_Modelo):
+    ff3_id: Annotated[str | None, BeforeValidator(_id_a_texto)] = None
+    moneda: Moneda
+    # Lectores que acepta la cuenta; vacía = solo contraparte de transferencias.
+    formato: Annotated[list[str], BeforeValidator(_a_lista)]
+    # Solo texto: sin comillas, YAML lee 0123 como un número y pierde los ceros.
+    tarjetas: list[str] = []
+    identificadores: list[str] = []
+    # Tarjetas: cuenta desde la que se paga el resumen, por moneda del pago.
+    pagos_desde: dict[Moneda, str] = {}
+    # Cuentas: cuál es la otra cuenta de una transferencia. Gana la primera que coincide.
+    transferencias: list[ReglaTransferencia] = []
+
+
+class Usuario(_Modelo):
+    token_env: str
+    cuentas: dict[str, Cuenta] = {}
+
+    @model_validator(mode="after")
+    def _otras_cuentas_validas(self) -> Self:
+        for clave, cuenta in self.cuentas.items():
+            for moneda, origen in cuenta.pagos_desde.items():
+                if origen == clave or origen not in self.cuentas:
+                    raise ValueError(f"pagos_desde de {clave} no nombra otra cuenta del usuario")
+                if self.cuentas[origen].moneda != moneda:
+                    raise ValueError(
+                        f"pagos_desde de {clave}: la cuenta para {moneda} no es {moneda}"
+                    )
+            for regla in cuenta.transferencias:
+                if regla.cuenta == clave or regla.cuenta not in self.cuentas:
+                    raise ValueError(f"transferencias de {clave} no nombra otra cuenta del usuario")
+        return self
+
+
+class _ArchivoCuentas(_Modelo):
+    usuarios: dict[str, Usuario]
 
 
 class _ArchivoReglas(RootModel[dict[str, list[Regla]]]):
