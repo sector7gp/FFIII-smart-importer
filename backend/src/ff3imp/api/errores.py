@@ -9,10 +9,17 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
-from ff3imp.config import ErrorConfig
+from ff3imp.auth import DemasiadosIntentos
+from ff3imp.config import ErrorConfig, FaltaToken
 from ff3imp.ff3 import ErrorFF3
 from ff3imp.revision import DatosInvalidos
 from ff3imp.servicio import CuentaNoCoincide
+from ff3imp.servicio_usuarios import (
+    DefinidoEnServidor,
+    TokenDeOtroUsuario,
+    UsuarioExistente,
+    UsuarioNoExiste,
+)
 from ff3imp.subidas import EstadoInvalido, SubidaNoExiste
 
 _log = logging.getLogger(__name__)
@@ -33,7 +40,7 @@ def respuestas(*estados: int) -> dict[int | str, dict[str, Any]]:
     return {estado: {"model": RespuestaError} for estado in estados}
 
 
-RESPUESTAS_COMUNES = respuestas(401, 422, 500)
+RESPUESTAS_COMUNES = respuestas(401, 403, 422, 500)
 
 
 class ErrorAPI(Exception):
@@ -54,6 +61,32 @@ def registrar_errores(app: FastAPI) -> None:
     @app.exception_handler(ErrorAPI)
     def _(_: Request, e: ErrorAPI) -> JSONResponse:
         return _json(e.estado, e.codigo, e.mensaje, e.detalle)
+
+    @app.exception_handler(DemasiadosIntentos)
+    def _(_: Request, e: DemasiadosIntentos) -> JSONResponse:
+        mensaje = "Demasiados intentos fallidos. Probá de nuevo en unos minutos."
+        return _json(429, "demasiados_intentos", mensaje, {"reintentar_en": e.segundos})
+
+    @app.exception_handler(FaltaToken)
+    def _(_: Request, e: FaltaToken) -> JSONResponse:
+        return _json(409, "falta_token", "Falta el token de Firefly de este usuario.", {})
+
+    @app.exception_handler(UsuarioNoExiste)
+    def _(_: Request, e: UsuarioNoExiste) -> JSONResponse:
+        return _json(404, "no_encontrado", "El usuario no existe.", {})
+
+    @app.exception_handler(UsuarioExistente)
+    def _(_: Request, e: UsuarioExistente) -> JSONResponse:
+        return _json(409, "usuario_existente", "Ya hay un usuario con ese nombre.", {})
+
+    @app.exception_handler(DefinidoEnServidor)
+    def _(_: Request, e: DefinidoEnServidor) -> JSONResponse:
+        return _json(409, "definido_en_servidor", "Este usuario se administra en el servidor.", {})
+
+    @app.exception_handler(TokenDeOtroUsuario)
+    def _(_: Request, e: TokenDeOtroUsuario) -> JSONResponse:
+        mensaje = "El token es de otro usuario de Firefly. Creá uno con tu propia sesión."
+        return _json(409, "token_de_otro_usuario", mensaje, {})
 
     @app.exception_handler(ErrorFF3)
     def _(_: Request, e: ErrorFF3) -> JSONResponse:

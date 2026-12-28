@@ -5,11 +5,11 @@ from pydantic import BaseModel
 
 from ff3imp import servicio
 from ff3imp.api.errores import respuestas
-from ff3imp.api.sesion import Usuario
+from ff3imp.api.sesion import Configuracion, Usuario
 from ff3imp.ff3 import CategoriaFF3
 from ff3imp.servicio import CuentaUsuario
 
-router = APIRouter(tags=["catalogos"], responses=respuestas(502))
+router = APIRouter(tags=["catalogos"], responses=respuestas(409, 502))
 
 
 class Cuentas(BaseModel):
@@ -21,15 +21,15 @@ class Categorias(BaseModel):
 
 
 @router.get("/cuentas")
-def cuentas(usuario: Usuario, request: Request) -> Cuentas:
-    estado = request.app.state
+def cuentas(usuario: Usuario, config: Configuracion, request: Request) -> Cuentas:
     return Cuentas(
-        cuentas=servicio.cuentas_de_usuario(estado.config, usuario, transporte=estado.transporte)
+        cuentas=servicio.cuentas_de_usuario(
+            config, usuario, transporte=request.app.state.transporte
+        )
     )
 
 
 @router.get("/categorias")
-def categorias(usuario: Usuario, request: Request) -> Categorias:
-    estado = request.app.state
-    lista = servicio.listar_categorias(estado.config, usuario, transporte=estado.transporte)
+def categorias(usuario: Usuario, config: Configuracion, request: Request) -> Categorias:
+    lista = servicio.listar_categorias(config, usuario, transporte=request.app.state.transporte)
     return Categorias(categorias=sorted(lista, key=lambda c: c.nombre.casefold()))

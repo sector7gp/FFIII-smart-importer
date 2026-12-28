@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from ff3imp.api import crear_app
 from ff3imp.api.catalogos import Categorias, Cuentas
-from ff3imp.api.sesion import COOKIE, DatosLogin, UsuarioLogueado
+from ff3imp.api.sesion import COOKIE, CambioPassword, DatosLogin, TokenGuardado, TokenNuevo
 from ff3imp.api.subidas import (
     Correccion,
     CuentaElegida,
@@ -16,7 +16,9 @@ from ff3imp.api.subidas import (
     MovimientoCorregido,
     PlanSubida,
 )
+from ff3imp.api.usuarios import Acceso, ConPasswordProvisoria, ListaUsuarios, UsuarioNuevo
 from ff3imp.config import ErrorConfig, cargar_config
+from ff3imp.servicio_usuarios import Perfil
 from ff3imp.subidas import Subida
 
 CONTRATO = (Path(__file__).resolve().parents[2] / "docs/api.md").read_text("utf-8")
@@ -86,8 +88,15 @@ def test_login_me_logout(cliente):
     c = cliente()
     assert error(c.get("/api/me")) == (401, "no_autenticado")
     r = entrar(c, "usuario1")
-    assert (r.status_code, r.json()) == (200, {"usuario": "usuario1"})
-    assert c.get("/api/me").json() == {"usuario": "usuario1"}
+    perfil = {
+        "usuario": "usuario1",
+        "admin": True,
+        "gestion": "servidor",
+        "debe_cambiar_password": False,
+        "tiene_token": True,
+    }
+    assert (r.status_code, r.json()) == (200, perfil)
+    assert c.get("/api/me").json() == perfil
     r = c.post("/api/auth/logout")
     assert (r.status_code, r.content) == (204, b"")
     assert error(c.get("/api/me")) == (401, "no_autenticado")
@@ -210,19 +219,34 @@ def seccion(metodo, ruta):
     return m[1]
 
 
+# Están en el contrato y se implementan en el próximo PR (cuentas por la web).
+PENDIENTES = {
+    ("GET", "/api/configuracion/cuentas"),
+    ("POST", "/api/configuracion/cuentas"),
+    ("PUT", "/api/configuracion/cuentas/{clave}"),
+    ("DELETE", "/api/configuracion/cuentas/{clave}"),
+}
+
+
 def test_el_openapi_coincide_con_el_contrato(cliente):
     en_contrato = set(re.findall(r"^\| (\w+) \| \[`([^`]+)`\]", CONTRATO, re.M))
     openapi = cliente().app.openapi()
     en_api = {(m.upper(), r) for r, metodos in openapi["paths"].items() for m in metodos}
-    assert en_api == en_contrato
+    assert en_api == en_contrato - PENDIENTES
+    assert en_contrato >= PENDIENTES
     assert f"— v{openapi['info']['version']}\n" in CONTRATO
 
 
 @pytest.mark.parametrize(
     ("metodo", "ruta", "modelos"),
     [
-        ("POST", "/api/auth/login", [DatosLogin, UsuarioLogueado]),
-        ("GET", "/api/me", [UsuarioLogueado]),
+        ("POST", "/api/auth/login", [DatosLogin, Perfil]),
+        ("GET", "/api/me", [Perfil]),
+        ("PUT", "/api/me/password", [CambioPassword]),
+        ("PUT", "/api/me/token", [TokenNuevo, TokenGuardado]),
+        ("GET", "/api/usuarios", [ListaUsuarios]),
+        ("POST", "/api/usuarios", [UsuarioNuevo, ConPasswordProvisoria]),
+        ("PATCH", "/api/usuarios/{usuario}", [Acceso]),
         ("GET", "/api/cuentas", [Cuentas]),
         ("GET", "/api/categorias", [Categorias]),
         ("POST", "/api/subidas", [ListaSubidas]),

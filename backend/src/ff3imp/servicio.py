@@ -163,7 +163,7 @@ def proponer_reglas(
         nombre: Recordada(categoria=categoria, origen="bootstrap")
         for nombre, categoria in por_comercio(historial).items()
     }
-    _cache(config).guardar(usuario, recordadas, _ahora())
+    _cache(config).guardar(usuario, recordadas, ahora())
     return proponer(historial, config.reglas.get(usuario, []), minimo)
 
 
@@ -259,7 +259,7 @@ def _preguntar(
         nombre: Recordada(categoria=r.categoria, origen="haiku", confianza=r.confianza)
         for nombre, r in respuestas.items()
     }
-    _cache(config).guardar(usuario, nuevas, _ahora())
+    _cache(config).guardar(usuario, nuevas, ahora())
     return {nombre: c for nombre, r in nuevas.items() if (c := r.aplicable)}, []
 
 
@@ -315,7 +315,7 @@ def cargar(
     for m in nuevos:
         transaccion(m, datos, "")
     registro = _registro(config)
-    lote = registro.abrir_lote(plan.usuario, plan.cuenta, nuevos[0].archivo, _ahora())
+    lote = registro.abrir_lote(plan.usuario, plan.cuenta, nuevos[0].archivo, ahora())
     cargados, errores = 0, []
     with _cliente(config, plan.usuario, transporte) as ff3:
         for m in nuevos:
@@ -392,7 +392,7 @@ def revertir(
             registro.marcar_borrada(lote.id, ff3_id)
     revertido = error is None and not sin_tag
     if revertido and lote.revertido is None:
-        registro.marcar_revertido(lote.id, _ahora())
+        registro.marcar_revertido(lote.id, ahora())
     return ResultadoRollback(
         borradas=borradas,
         no_estaban=no_estaban,
@@ -412,7 +412,7 @@ def subir_archivo(config: Config, usuario: str, nombre: str, contenido: bytes) -
     ruta.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     ruta.write_bytes(contenido)
     subida = Subida(
-        id=id_, archivo=nombre, creada=_ahora().replace(microsecond=0), estado="detectando"
+        id=id_, archivo=nombre, creada=ahora().replace(microsecond=0), estado="detectando"
     )
     try:
         subida, lote = _detectar(config, usuario, subida, ruta)
@@ -530,7 +530,7 @@ def corregir_movimiento(
                         "La categoría no existe en Firefly.",
                     )
     if categoria is not None:
-        _cache(config).confirmar(usuario, filas[i].movimiento.descripcion, categoria, _ahora())
+        _cache(config).confirmar(usuario, filas[i].movimiento.descripcion, categoria, ahora())
     resumen = ver_subida(config, usuario, id_).resumen
     assert resumen is not None
     return filas[i], resumen
@@ -569,7 +569,7 @@ def ejecutar_carga(
 
 def recuperar_cargas(config: Config) -> None:
     """Al arrancar: una carga que quedó a medias porque se cerró el servidor se puede reintentar."""
-    if _base(config).exists():
+    if ruta_base(config).exists():
         for usuario, id_ in _subidas(config).cargando():
             mensaje = "La carga se interrumpió porque se reinició el servidor."
             _terminar_carga(config, usuario, id_, [], mensaje)
@@ -606,7 +606,7 @@ def _cargar_pendientes(
             try:
                 transaccion(m, datos, "")  # un error de configuración no abre un lote
                 if lote_id is None:
-                    lote_id = registro.abrir_lote(usuario, clave, subida.archivo, _ahora())
+                    lote_id = registro.abrir_lote(usuario, clave, subida.archivo, ahora())
                     repo.vincular(id_, lote_id)
                 ff3_id = ff3.crear(transaccion(m, datos, lote_id))
             except (RechazoFF3, ErrorConfig) as err:
@@ -642,7 +642,7 @@ def _terminar_carga(
                 "estado": "cargado" if completa else "listo_para_revisar",
                 # `cargados` y `salteados` los completa la edición al guardar.
                 "resultado": Resultado(
-                    finalizado=_ahora().replace(microsecond=0),
+                    finalizado=ahora().replace(microsecond=0),
                     cargados=0,
                     salteados=0,
                     errores=errores,
@@ -750,14 +750,14 @@ def _rechazada(subida: Subida, codigo: str, mensaje: str, **cambios: str | None)
 
 
 def _subidas(config: Config) -> Subidas:
-    return Subidas(_base(config))
+    return Subidas(ruta_base(config))
 
 
 def _cache(config: Config) -> CacheCategorias:
-    return CacheCategorias(_base(config))
+    return CacheCategorias(ruta_base(config))
 
 
-def _base(config: Config) -> Path:
+def ruta_base(config: Config) -> Path:
     return config.datos / "ff3imp.sqlite"
 
 
@@ -767,10 +767,10 @@ def _archivo(config: Config, id_: str) -> Path:
 
 
 def _registro(config: Config) -> Registro:
-    return Registro(_base(config))
+    return Registro(ruta_base(config))
 
 
-def _ahora() -> datetime:
+def ahora() -> datetime:
     return datetime.now(ZoneInfo("America/Argentina/Buenos_Aires"))
 
 

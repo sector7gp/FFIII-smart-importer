@@ -105,7 +105,7 @@ def origenes(plan):
 
 
 def cache(config):
-    return CacheCategorias(servicio._base(config))
+    return CacheCategorias(servicio.ruta_base(config))
 
 
 # Clasificador
