@@ -1171,7 +1171,35 @@ Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `li
 
 Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo del JSON; el back lo resuelve en una versión nueva y lo saca de acá.
 
-_Ninguno._
+### Nombre para mostrar
+
+**Pantallas:** el encabezado, Mi perfil y Usuarios. Hoy se ve el usuario de login (`usuario1`), y el dueño pidió poder personalizarlo, con el de Firefly por defecto.
+
+**Pedido:**
+
+- Un campo `nombre` en `/api/me`, en el login y en [Usuario](#usuario). Es solo para mostrar: `usuario` sigue siendo el del login y no cambia.
+- Por defecto, lo que va antes de la @ en el email de Firefly, que no guarda un nombre de persona. Si no hay token o todavía no se conoce el email, el `usuario`.
+- Un endpoint para cambiarlo, sea cual sea la `gestion`. `null` vuelve al valor por defecto.
+- Que `/api/me` no dependa de que Firefly responda, porque se consulta al abrir la app: por ejemplo, guardando el email cuando se lo lee.
+
+`GET /api/me`:
+
+```json
+{
+  "usuario": "usuario1", "nombre": "persona", "nombre_personalizado": false,
+  "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true
+}
+```
+
+`nombre_personalizado` permite ofrecer "Volver al nombre de Firefly" solo cuando corresponde.
+
+`PUT /api/me/nombre`, `200` con la misma forma que `/api/me`; `422 validacion` si está vacío o es demasiado largo (¿40 caracteres?):
+
+```json
+{ "nombre": "Persona Ejemplo" }
+```
+
+**A decidir por el back:** con el valor por defecto, el administrador vería en Usuarios parte del email de Firefly de los demás. Si no corresponde, que en esa lista venga solo el nombre personalizado.
 
 ## Changelog
 
