@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from ff3imp.api import crear_app
 from ff3imp.api.catalogos import Categorias, Cuentas
+from ff3imp.api.cuentas import CuentaEditada, CuentaNueva
 from ff3imp.api.sesion import COOKIE, CambioPassword, DatosLogin, TokenGuardado, TokenNuevo
 from ff3imp.api.subidas import (
     Correccion,
@@ -18,6 +19,7 @@ from ff3imp.api.subidas import (
 )
 from ff3imp.api.usuarios import Acceso, ConPasswordProvisoria, ListaUsuarios, UsuarioNuevo
 from ff3imp.config import ErrorConfig, cargar_config
+from ff3imp.servicio_cuentas import Configuracion, CuentaConfigurada
 from ff3imp.servicio_usuarios import Perfil
 from ff3imp.subidas import Subida
 
@@ -219,21 +221,11 @@ def seccion(metodo, ruta):
     return m[1]
 
 
-# Están en el contrato y se implementan en el próximo PR (cuentas por la web).
-PENDIENTES = {
-    ("GET", "/api/configuracion/cuentas"),
-    ("POST", "/api/configuracion/cuentas"),
-    ("PUT", "/api/configuracion/cuentas/{clave}"),
-    ("DELETE", "/api/configuracion/cuentas/{clave}"),
-}
-
-
 def test_el_openapi_coincide_con_el_contrato(cliente):
     en_contrato = set(re.findall(r"^\| (\w+) \| \[`([^`]+)`\]", CONTRATO, re.M))
     openapi = cliente().app.openapi()
     en_api = {(m.upper(), r) for r, metodos in openapi["paths"].items() for m in metodos}
-    assert en_api == en_contrato - PENDIENTES
-    assert en_contrato >= PENDIENTES
+    assert en_api == en_contrato
     assert f"— v{openapi['info']['version']}\n" in CONTRATO
 
 
@@ -248,6 +240,9 @@ def test_el_openapi_coincide_con_el_contrato(cliente):
         ("POST", "/api/usuarios", [UsuarioNuevo, ConPasswordProvisoria]),
         ("PATCH", "/api/usuarios/{usuario}", [Acceso]),
         ("GET", "/api/cuentas", [Cuentas]),
+        ("GET", "/api/configuracion/cuentas", [Configuracion]),
+        ("POST", "/api/configuracion/cuentas", [CuentaNueva, CuentaConfigurada]),
+        ("PUT", "/api/configuracion/cuentas/{clave}", [CuentaEditada]),
         ("GET", "/api/categorias", [Categorias]),
         ("POST", "/api/subidas", [ListaSubidas]),
         ("GET", "/api/subidas", [ListaSubidas]),

@@ -19,6 +19,7 @@ from ff3imp.config import Config, Usuario
 from ff3imp.ff3 import ClienteFF3, NoAutorizadoFF3
 from ff3imp.revision import DatosInvalidos
 from ff3imp.servicio import ahora, ruta_base
+from ff3imp.servicio_cuentas import con_cuentas
 from ff3imp.usuarios import Cifrador, UsuariosWeb, UsuarioWeb
 
 PASSWORD_MINIMA = 12
@@ -58,10 +59,8 @@ class TokenDeOtroUsuario(Exception):
 
 
 def vigente(config: Config) -> Config:
-    """La configuración con los usuarios creados por la web."""
+    """La configuración con los usuarios creados por la web y las cuentas de todos."""
     propios = _de_la_web(config)
-    if not propios:
-        return config
     cifrador = Cifrador(config.secreto_sesion) if config.secreto_sesion else None
     tokens = {
         u.usuario: token
@@ -70,12 +69,14 @@ def vigente(config: Config) -> Config:
         if (token := cifrador.descifrar(u.usuario, u.token_cifrado))
     }
     nuevos = {u.usuario: Usuario(token_env="") for u in propios}
-    return config.model_copy(
-        update={
-            "usuarios": config.usuarios | nuevos,
-            "tokens": config.tokens | tokens,
-            "web": frozenset(nuevos),
-        }
+    return con_cuentas(
+        config.model_copy(
+            update={
+                "usuarios": config.usuarios | nuevos,
+                "tokens": config.tokens | tokens,
+                "web": frozenset(nuevos),
+            }
+        )
     )
 
 

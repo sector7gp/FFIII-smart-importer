@@ -3,8 +3,8 @@
 import httpx
 from fastapi import FastAPI
 
-from ff3imp import servicio, servicio_usuarios
-from ff3imp.api import catalogos, sesion, subidas, usuarios
+from ff3imp import servicio, servicio_cuentas, servicio_usuarios
+from ff3imp.api import catalogos, cuentas, sesion, subidas, usuarios
 from ff3imp.api.errores import RESPUESTAS_COMUNES, registrar_errores
 from ff3imp.api.front import montar_front
 from ff3imp.auth import Autenticador
@@ -25,6 +25,7 @@ def crear_app(
         redoc_url=None,
         responses=RESPUESTAS_COMUNES,
     )
+    servicio_cuentas.importar(config)
     servicio.recuperar_cargas(servicio_usuarios.vigente(config))
     app.state.config = config
     app.state.transporte = transporte
@@ -39,6 +40,7 @@ def crear_app(
     app.include_router(catalogos.router, prefix="/api")
     app.include_router(subidas.router, prefix="/api")
     app.include_router(usuarios.router, prefix="/api")
+    app.include_router(cuentas.router, prefix="/api")
     if config.front:
         montar_front(app, config.front)  # al final: atiende todo lo que no es de la API
     return app

@@ -124,7 +124,7 @@ def listar_cuentas(
 def cuentas_de_usuario(
     config: Config, usuario: str, *, transporte: httpx.BaseTransport | None = None
 ) -> list[CuentaUsuario]:
-    """Las cuentas de cuentas.yaml, con el nombre que tienen en Firefly."""
+    """Las cuentas configuradas, con el nombre que tienen en Firefly."""
     nombres = {c.id: c.nombre for c in listar_cuentas(config, usuario, transporte=transporte)}
     return [
         CuentaUsuario(
@@ -274,7 +274,7 @@ def _en_firefly(
     """Lo que tiene la cuenta en las fechas del lote, y los ids de lo que cargó ff3imp ahí."""
     ff3_id = config.usuarios[usuario].cuentas[clave].ff3_id
     if ff3_id is None:
-        raise ErrorConfig(f"Falta el ff3_id de {clave} en cuentas.yaml.")
+        raise ErrorConfig(f"A la cuenta {clave} le falta su cuenta de Firefly (ff3_id).")
     existentes = ff3.transacciones(ff3_id, *rango(lote))
     return existentes, {
         t.external_id for t in existentes if t.external_id and ETIQUETA in t.etiquetas

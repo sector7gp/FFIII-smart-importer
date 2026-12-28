@@ -81,7 +81,7 @@ def _con_contraparte(
     if contraparte == clave:
         raise DatosInvalidos("contraparte", "Tiene que ser otra cuenta.")
     if cuenta.ff3_id is None:
-        raise DatosInvalidos("contraparte", "A esa cuenta le falta el ff3_id en cuentas.yaml.")
+        raise DatosInvalidos("contraparte", "Esa cuenta no tiene su cuenta de Firefly.")
     if not admite(cuenta, m):
         # El extracto no dice cuánto salió en la otra moneda.
         raise DatosInvalidos("contraparte", f"La cuenta tiene que ser en {m.moneda}.")

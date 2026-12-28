@@ -9,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from ff3imp import auth, servicio, servicio_usuarios
+from ff3imp import auth, servicio, servicio_cuentas, servicio_usuarios
 from ff3imp.bd import ErrorRegistro
 from ff3imp.bootstrap import a_yaml
 from ff3imp.categorizar import SIN_CATEGORIA
@@ -206,6 +206,19 @@ def bootstrap_rules(
         f"De {p.movimientos} movimientos, las reglas actuales cubren {p.ya_cubiertos};"
         f" con las propuestas serían {p.cubiertos}."
     )
+
+
+@app.command("importar-cuentas")
+def importar_cuentas(
+    user: OpcionUsuario,
+    yes: Annotated[bool, typer.Option("--yes", help="No pide confirmación.")] = False,
+) -> None:
+    """Reemplaza las cuentas configuradas en la web por las de cuentas.yaml."""
+    with _errores():
+        if not yes:
+            typer.confirm(f"¿Descartar lo que {user} configuró en la web?", abort=True)
+        cantidad = servicio_cuentas.reimportar(cargar_config(), user)
+    typer.echo(f"{cantidad} cuentas copiadas de cuentas.yaml.")
 
 
 @app.command("hash-password")

@@ -30,7 +30,7 @@ def entre_cuentas_propias(m: Movimiento, usuario: Usuario) -> bool:
 def otra_cuenta(m: Movimiento, usuario: Usuario) -> str | None:
     """La otra cuenta, o None si no es segura: ante la duda, la elige el usuario.
 
-    Primero las reglas de cuentas.yaml. Si ninguna coincide, la única cuenta que nombra el texto,
+    Primero las reglas de la cuenta. Si ninguna coincide, la única cuenta que nombra el texto,
     o la única tarjeta que se paga desde esta.
     """
     if (clave := _por_regla(m, usuario)) is not None:
