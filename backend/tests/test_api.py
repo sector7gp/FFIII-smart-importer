@@ -9,7 +9,14 @@ from fastapi.testclient import TestClient
 from ff3imp.api import crear_app
 from ff3imp.api.catalogos import Categorias, Cuentas
 from ff3imp.api.cuentas import CuentaEditada, CuentaNueva
-from ff3imp.api.sesion import COOKIE, CambioPassword, DatosLogin, TokenGuardado, TokenNuevo
+from ff3imp.api.sesion import (
+    COOKIE,
+    CambioNombre,
+    CambioPassword,
+    DatosLogin,
+    TokenGuardado,
+    TokenNuevo,
+)
 from ff3imp.api.subidas import (
     Correccion,
     CuentaElegida,
@@ -32,6 +39,9 @@ CUENTAS_FF3 = {
 
 def firefly(req: httpx.Request) -> httpx.Response:
     """Cada token ve solo lo suyo, como en Firefly."""
+    if req.url.path.endswith("/about/user"):
+        datos = {"id": "1", "attributes": {"email": "persona@example.com"}}
+        return httpx.Response(200, json={"data": datos})
     token = req.headers["Authorization"].removeprefix("Bearer ")
     if req.url.path.endswith("/accounts"):
         base = {"type": "asset", "currency_code": "ARS", "active": True}
@@ -92,6 +102,8 @@ def test_login_me_logout(cliente):
     r = entrar(c, "usuario1")
     perfil = {
         "usuario": "usuario1",
+        "nombre": "persona",
+        "nombre_personalizado": False,
         "admin": True,
         "gestion": "servidor",
         "debe_cambiar_password": False,
@@ -190,7 +202,9 @@ def test_firefly_caido(cliente):
 
 
 def test_error_inesperado_no_muestra_detalles(cliente):
-    def romper(_):
+    def romper(req):
+        if req.url.path.endswith("/about/user"):
+            return firefly(req)
         raise RuntimeError("detalle interno")
 
     r = cliente("usuario1", romper).get("/api/categorias")
@@ -234,6 +248,7 @@ def test_el_openapi_coincide_con_el_contrato(cliente):
     [
         ("POST", "/api/auth/login", [DatosLogin, Perfil]),
         ("GET", "/api/me", [Perfil]),
+        ("PUT", "/api/me/nombre", [CambioNombre, Perfil]),
         ("PUT", "/api/me/password", [CambioPassword]),
         ("PUT", "/api/me/token", [TokenNuevo, TokenGuardado]),
         ("GET", "/api/usuarios", [ListaUsuarios]),

@@ -21,6 +21,12 @@ class DatosLogin(BaseModel):
     password: str = Field(max_length=1000)
 
 
+class CambioNombre(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str | None = Field(max_length=1000)
+
+
 class CambioPassword(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -59,7 +65,7 @@ ConSesion = Annotated[str, Depends(_con_sesion)]
 
 def usuario_actual(usuario: ConSesion, config: Configuracion) -> str:
     """Dependencia de los endpoints con sesión: el usuario sale solo de la cookie."""
-    if servicio_usuarios.perfil(config, usuario).debe_cambiar_password:
+    if servicio_usuarios.debe_cambiar_password(config, usuario):
         raise ErrorAPI(403, "cambiar_password", "Cambiá la contraseña provisoria para continuar.")
     return usuario
 
@@ -71,6 +77,7 @@ Usuario = Annotated[str, Depends(usuario_actual)]
 def login(datos: DatosLogin, request: Request, response: Response, config: Configuracion) -> Perfil:
     if not _entrar(datos.usuario, datos.password, request, response):
         raise ErrorAPI(401, "credenciales_invalidas", "Usuario o contraseña incorrectos.")
+    servicio_usuarios.conocer_email(config, datos.usuario, transporte=request.app.state.transporte)
     return servicio_usuarios.perfil(config, datos.usuario)
 
 
@@ -84,6 +91,11 @@ def logout(_: ConSesion, request: Request, response: Response) -> None:
 @router.get("/me")
 def me(usuario: ConSesion, config: Configuracion) -> Perfil:
     return servicio_usuarios.perfil(config, usuario)
+
+
+@router.put("/me/nombre")
+def cambiar_nombre(datos: CambioNombre, usuario: Usuario, config: Configuracion) -> Perfil:
+    return servicio_usuarios.cambiar_nombre(config, usuario, datos.nombre)
 
 
 @router.put("/me/password", status_code=204, responses=respuestas(409, 429))

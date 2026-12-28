@@ -73,15 +73,18 @@ class ClienteFF3:
         *,
         transporte: httpx.BaseTransport | None = None,
         dormir: Callable[[float], None] = time.sleep,
+        espera: float = 30.0,
+        intentos: int = INTENTOS,
     ) -> None:
         self._dormir = dormir
+        self._intentos = intentos
         self._http = httpx.Client(
             base_url=f"{url.rstrip('/')}/api/v1/",
             headers={
                 "Authorization": f"Bearer {token.get_secret_value()}",
                 "Accept": "application/json",
             },
-            timeout=30.0,
+            timeout=espera,
             transport=transporte,
         )
 
@@ -217,7 +220,7 @@ class ClienteFF3:
 
         Vale solo para lecturas: reintentar un POST a ciegas podría duplicar un movimiento.
         """
-        for intento in range(1, INTENTOS + 1):
+        for intento in range(1, self._intentos + 1):
             espera = float(2 ** (intento - 1))
             try:
                 resp = self._http.get(ruta, params=params)
@@ -230,7 +233,7 @@ class ClienteFF3:
                 pedida = resp.headers.get("Retry-After", "")
                 if pedida.isdecimal():
                     espera = float(pedida)
-            if intento < INTENTOS:
+            if intento < self._intentos:
                 self._dormir(min(espera, ESPERA_MAXIMA))
         raise error
 

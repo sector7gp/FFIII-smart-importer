@@ -5,31 +5,38 @@ Si un nombre está en los dos lados, vale el del servidor.
 """
 
 import hashlib
+import logging
 import re
 import secrets
+import unicodedata
 from datetime import datetime
 from threading import Lock
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 from pydantic import BaseModel, SecretStr
 
 from ff3imp.auth import BYTES_BCRYPT, Autenticador, Credencial, generar_hash
 from ff3imp.config import Config, Usuario
-from ff3imp.ff3 import ClienteFF3, NoAutorizadoFF3
+from ff3imp.ff3 import ClienteFF3, ErrorFF3, NoAutorizadoFF3
+from ff3imp.nombres import Nombres
 from ff3imp.revision import DatosInvalidos
 from ff3imp.servicio import ahora, ruta_base
 from ff3imp.servicio_cuentas import con_cuentas
 from ff3imp.usuarios import Cifrador, UsuariosWeb, UsuarioWeb
 
+_log = logging.getLogger(__name__)
 PASSWORD_MINIMA = 12
+NOMBRE_MAXIMO = 40
+_ESPERA_LOGIN = 3.0  # segundos
+_CONTROL = {"Cc", "Cs", "Zl", "Zp"}  # saltos de línea y otros que no van en un nombre
 _NOMBRE = re.compile(r"[a-z0-9_]{3,30}")
 _TOKEN = re.compile(r"[!-~]{1,4096}")  # sin espacios ni caracteres que no van en un encabezado
 _LETRAS = "abcdefghjkmnpqrstuvwxyz23456789"  # sin las que se confunden: i, l, o, 0, 1
 _TOKENS = Lock()  # dos personas no pueden guardar a la vez el mismo token
 
 
-class Perfil(BaseModel):
+class _Base(BaseModel):
     usuario: str
     admin: bool
     gestion: Literal["servidor", "web"]
@@ -37,7 +44,17 @@ class Perfil(BaseModel):
     tiene_token: bool
 
 
-class DatosUsuario(Perfil):
+class Perfil(_Base):
+    """Como se ve a sí mismo el usuario logueado."""
+
+    nombre: str
+    nombre_personalizado: bool
+
+
+class DatosUsuario(_Base):
+    """Como lo ve el administrador."""
+
+    nombre: str | None  # solo si lo eligió: el otro sale de su email
     activo: bool
     creado: datetime | None
 
@@ -92,15 +109,61 @@ def credencial(config: Config, usuario: str) -> Credencial | None:
     return Credencial(u.password_hash, u.sesion) if u and u.activo else None
 
 
+def debe_cambiar_password(config: Config, usuario: str) -> bool:
+    u = _de_web(config, usuario)
+    return bool(u and u.provisoria)
+
+
 def perfil(config: Config, usuario: str) -> Perfil:
-    u = _repo(config).uno(usuario) if usuario in config.web else None
+    """No consulta Firefly: se pide al abrir la app."""
+    guardado = _nombres(config).uno(usuario)
+    nombre = guardado.elegido
+    if nombre is None and guardado.email and guardado.huella == _huella(config, usuario):
+        nombre = guardado.email.split("@")[0][:NOMBRE_MAXIMO]
     return Perfil(
-        usuario=usuario,
-        admin=usuario == config.admin,
-        gestion="web" if u else "servidor",
-        debe_cambiar_password=bool(u and u.provisoria),
-        tiene_token=usuario in config.tokens,
+        **_base(config, usuario, _de_web(config, usuario)),
+        nombre=nombre or usuario,
+        nombre_personalizado=guardado.elegido is not None,
     )
+
+
+def cambiar_nombre(config: Config, usuario: str, nombre: str | None) -> Perfil:
+    """None vuelve al nombre por defecto."""
+    if nombre is not None:
+        nombre = nombre.strip()
+        visible = any(c.isprintable() for c in nombre)
+        una_linea = not any(unicodedata.category(c) in _CONTROL for c in nombre)
+        if not (visible and una_linea and len(nombre) <= NOMBRE_MAXIMO):
+            raise DatosInvalidos(
+                "nombre", f"Tiene que tener de 1 a {NOMBRE_MAXIMO} caracteres, en una sola línea."
+            )
+    _nombres(config).elegir(usuario, nombre)
+    return perfil(config, usuario)
+
+
+def conocer_email(
+    config: Config, usuario: str, *, transporte: httpx.BaseTransport | None = None
+) -> None:
+    """Al iniciar sesión: lee de Firefly el email, si no se conoce el del token actual.
+
+    Es solo para mostrar un nombre: si Firefly no responde pronto, se sigue sin él.
+    """
+    huella = _huella(config, usuario)
+    if huella is None or _nombres(config).uno(usuario).huella == huella:
+        return
+    try:
+        with ClienteFF3(
+            config.ff3_url,
+            config.tokens[usuario],
+            transporte=transporte,
+            espera=_ESPERA_LOGIN,
+            intentos=1,
+        ) as ff3:
+            email = ff3.usuario().email
+    except ErrorFF3 as e:
+        _log.warning("No se pudo leer de Firefly el email de %s: %s", usuario, e)
+        return
+    _nombres(config).guardar_email(usuario, email, huella)
 
 
 def listar(config: Config) -> list[DatosUsuario]:
@@ -209,11 +272,39 @@ def guardar_token(
                 continue
         cifrado = Cifrador(config.secreto_sesion).cifrar(usuario, secreto)
         _repo(config).guardar_token(usuario, cifrado, yo.id)
+        _nombres(config).guardar_email(usuario, yo.email, _huella_de(secreto))
     return yo.email
 
 
 def _repo(config: Config) -> UsuariosWeb:
     return UsuariosWeb(ruta_base(config))
+
+
+def _nombres(config: Config) -> Nombres:
+    return Nombres(ruta_base(config))
+
+
+def _huella_de(token: SecretStr) -> str:
+    return hashlib.sha256(token.get_secret_value().encode()).hexdigest()[:16]
+
+
+def _huella(config: Config, usuario: str) -> str | None:
+    token = config.tokens.get(usuario)
+    return _huella_de(token) if token else None
+
+
+def _de_web(config: Config, usuario: str) -> UsuarioWeb | None:
+    return _repo(config).uno(usuario) if usuario in config.web else None
+
+
+def _base(config: Config, usuario: str, u: UsuarioWeb | None) -> dict[str, Any]:
+    return {
+        "usuario": usuario,
+        "admin": usuario == config.admin,
+        "gestion": "web" if u else "servidor",
+        "debe_cambiar_password": bool(u and u.provisoria),
+        "tiene_token": usuario in config.tokens,
+    }
 
 
 def _de_la_web(config: Config) -> list[UsuarioWeb]:
@@ -230,9 +321,10 @@ def _editable(config: Config, usuario: str) -> UsuarioWeb:
 
 
 def _datos(config: Config, usuario: str) -> DatosUsuario:
-    u = _repo(config).uno(usuario) if usuario in config.web else None
+    u = _de_web(config, usuario)
     return DatosUsuario(
-        **perfil(config, usuario).model_dump(),
+        **_base(config, usuario, u),
+        nombre=_nombres(config).uno(usuario).elegido,
         activo=u.activo if u else usuario in config.passwords,
         creado=u.creado if u else None,
     )
