@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
@@ -115,8 +115,9 @@ test('con el back anterior a la v0.5, todo sigue como antes', async () => {
 
 test('si una llamada dice que falta el token, lo pide', async () => {
   iniciarSesionMock('usuario2')
-  renderizar()
-  await screen.findByRole('heading', { name: 'Subir extractos' })
+  // Mi perfil no pide subidas: la primera respuesta con el error es la del Historial.
+  renderizar('/perfil')
+  await screen.findByRole('heading', { name: 'Mi perfil' })
   server.use(
     http.get('/api/me', () =>
       HttpResponse.json({
@@ -129,11 +130,8 @@ test('si una llamada dice que falta el token, lo pide', async () => {
     ),
     http.get('/api/subidas', () => errorApi(409, 'falta_token', 'Falta el token.')),
   )
-  await userEvent.click(screen.getByRole('link', { name: 'Mi perfil (usuario2)' }))
   await userEvent.click(screen.getByRole('link', { name: 'Historial' }))
-  await waitFor(() =>
-    expect(screen.getByRole('heading', { name: 'Conectá tu Firefly' })).toBeVisible(),
-  )
+  expect(await screen.findByRole('heading', { name: 'Conectá tu Firefly' })).toBeVisible()
 })
 
 test.each([
