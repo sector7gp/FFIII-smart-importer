@@ -120,6 +120,8 @@ export const es = {
     copiarAMano: 'Quedó seleccionada: copiala con Ctrl+C o Cmd+C.',
     listo: 'Listo, ocultarla',
   },
+  /** Por `formato`. Los que no están usan el nombre de la API, que viene en español. */
+  nombresFormato: {} as Record<string, string>,
   cuentas: {
     titulo: 'Mis cuentas',
     vacio:
@@ -155,7 +157,13 @@ export const es = {
       'Si la descripción de un movimiento empieza con un texto, se carga como transferencia con la cuenta que elijas. No distingue mayúsculas. Si coinciden varias, vale la primera.',
     empiezaCon: 'La descripción empieza con',
     otraCuenta: 'La otra cuenta es',
-    reglaFija: 'Es una expresión armada fuera de esta pantalla: se conserva como está.',
+    reglaFija: 'Es una expresión armada fuera de esta pantalla: no se puede editar.',
+    confirmarQuitarRegla: (regla: string) =>
+      `¿Quitar la regla ${regla}? Se armó fuera de esta pantalla: desde acá no la vas a poder volver a crear igual.`,
+    subir: 'Subir',
+    bajar: 'Bajar',
+    subirRegla: (texto: string) => `Subir regla: ${texto}`,
+    bajarRegla: (texto: string) => `Bajar regla: ${texto}`,
     quitarRegla: (texto: string) => `Quitar regla: ${texto}`,
     agregarRegla: 'Agregar regla',
     faltaOtra: 'Para agregar una regla necesitás tener otra cuenta configurada.',

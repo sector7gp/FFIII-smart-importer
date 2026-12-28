@@ -31,7 +31,9 @@ export function FilaCuenta({ cuenta, formatos, onEditar, onCambio }: Props) {
         {recibe
           ? cuenta.formatos.map((formato) => (
               <div key={formato}>
-                {formatos.find((otro) => otro.formato === formato)?.nombre ?? formato}
+                {t.nombresFormato[formato] ??
+                  formatos.find((otro) => otro.formato === formato)?.nombre ??
+                  formato}
               </div>
             ))
           : t.cuentas.sinFormatos}

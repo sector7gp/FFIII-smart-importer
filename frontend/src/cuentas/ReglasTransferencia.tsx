@@ -33,16 +33,71 @@ export function ReglasTransferencia({ reglas, otras, onCambio, children }: Props
   const cambiar = (id: number, cambio: (fila: Fila) => Fila) =>
     guardar(filas.map((fila) => (fila.id === id ? cambio(fila) : fila)))
 
+  function mover(indice: number, pasos: 1 | -1) {
+    const nuevas = [...filas]
+    const [fila] = nuevas.splice(indice, 1)
+    nuevas.splice(indice + pasos, 0, fila!)
+    guardar(nuevas)
+  }
+
+  function quitar({ id, regla, texto }: Fila) {
+    // Una escrita a mano no se puede volver a crear desde acá.
+    if (texto === null && !window.confirm(t.cuentas.confirmarQuitarRegla(regla.match))) return
+    guardar(filas.filter((fila) => fila.id !== id))
+  }
+
+  /** Subir, bajar y quitar. Con una sola regla no hay nada que ordenar. */
+  function acciones(fila: Fila, indice: number) {
+    const nombre = fila.texto ?? fila.regla.match
+    return (
+      <div className={estilos.linea}>
+        {filas.length > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label={t.cuentas.subirRegla(nombre)}
+              title={t.cuentas.subir}
+              onClick={() => mover(indice, -1)}
+              disabled={indice === 0}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={t.cuentas.bajarRegla(nombre)}
+              title={t.cuentas.bajar}
+              onClick={() => mover(indice, 1)}
+              disabled={indice === filas.length - 1}
+            >
+              ↓
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          aria-label={t.cuentas.quitarRegla(nombre)}
+          onClick={() => quitar(fila)}
+        >
+          {t.cuentas.quitar}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <fieldset aria-describedby="ayuda-reglas error-transferencias">
       <legend>{t.cuentas.transferencias}</legend>
       <small id="ayuda-reglas">{t.cuentas.ayudaTransferencias}</small>
-      {filas.map(({ id, regla, texto }) =>
-        texto === null ? (
-          <div key={id}>
-            <code>{regla.match}</code> →{' '}
-            {otras.find(({ clave }) => clave === regla.cuenta)?.nombre ?? regla.cuenta}
-            <small className={estilos.ayuda}>{t.cuentas.reglaFija}</small>
+      {filas.map((fila, indice) => {
+        const { id, regla, texto } = fila
+        return texto === null ? (
+          <div key={id} className={estilos.reglaFija}>
+            <div>
+              <code>{regla.match}</code> →{' '}
+              {otras.find(({ clave }) => clave === regla.cuenta)?.nombre ?? regla.cuenta}
+              <small className={estilos.ayuda}>{t.cuentas.reglaFija}</small>
+            </div>
+            {acciones(fila, indice)}
           </div>
         ) : (
           <div key={id} className={estilos.regla}>
@@ -86,16 +141,10 @@ export function ReglasTransferencia({ reglas, otras, onCambio, children }: Props
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              aria-label={t.cuentas.quitarRegla(texto)}
-              onClick={() => guardar(filas.filter((fila) => fila.id !== id))}
-            >
-              {t.cuentas.quitar}
-            </button>
+            {acciones(fila, indice)}
           </div>
-        ),
-      )}
+        )
+      })}
       {otras.length === 0 ? (
         <small>{t.cuentas.faltaOtra}</small>
       ) : (

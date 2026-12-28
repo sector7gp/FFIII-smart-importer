@@ -50,6 +50,18 @@
   width: 100%;
 }
 
+.reglaFija {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.reglaFija code {
+  overflow-wrap: anywhere;
+}
+
 .ayuda {
   display: block;
 }

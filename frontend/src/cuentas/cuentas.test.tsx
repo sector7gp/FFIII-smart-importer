@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CuentaConfigurada, DatosCuenta } from '../api/esquema'
 import { cambiarIdioma } from '../i18n/idioma'
@@ -86,7 +86,7 @@ test('las reglas escritas a mano se muestran, pero no se editan', async () => {
   renderizar('/cuentas')
   await editar('Caja de ahorro Galicia')
   expect(screen.getByText('FIMA (PREMIUM|AHORRO)')).toBeVisible()
-  expect(screen.getByText(/se conserva como está/)).toBeVisible()
+  expect(screen.getByText(/no se puede editar/)).toBeVisible()
   expect(screen.getAllByLabelText('La descripción empieza con')).toHaveLength(1)
 
   await userEvent.click(screen.getByRole('button', { name: 'Agregar regla' }))
@@ -99,6 +99,71 @@ test('las reglas escritas a mano se muestran, pero no se editan', async () => {
     { match: 'FIMA (PREMIUM|AHORRO)', cuenta: 'fima' },
     { match: '^TRANSF\\. A\\+B', cuenta: 'mp_cuenta' },
   ])
+})
+
+test('una regla escrita a mano se quita con confirmación, y su cuenta se puede quitar', async () => {
+  iniciarSesionMock('usuario1')
+  const confirmar = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValue(true)
+  renderizar('/cuentas')
+  await editar('Caja de ahorro Galicia')
+  const quitar = screen.getByRole('button', { name: 'Quitar regla: FIMA (PREMIUM|AHORRO)' })
+  await userEvent.click(quitar)
+  expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('FIMA (PREMIUM|AHORRO)'))
+  expect(quitar).toBeInTheDocument()
+  await userEvent.click(quitar)
+  expect(quitar).not.toBeInTheDocument()
+  await guardar()
+  await userEvent.click(await screen.findByRole('button', { name: 'Quitar: Fondo Fima' }))
+  expect(await screen.findByText('Cuenta quitada de la app.')).toBeVisible()
+  expect(guardada('galicia_ca')!.transferencias).toEqual([
+    { match: '^PAGO TARJETA VISA', cuenta: 'visa_galicia' },
+  ])
+})
+
+test('las reglas se reordenan sin cambiar su expresión', async () => {
+  iniciarSesionMock('usuario1')
+  renderizar('/cuentas')
+  await editar('Caja de ahorro Galicia')
+  expect(screen.getByRole('button', { name: 'Subir regla: PAGO TARJETA VISA' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Bajar regla: FIMA (PREMIUM|AHORRO)' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Agregar regla' }))
+  await userEvent.type(screen.getAllByLabelText('La descripción empieza con')[1]!, 'FIMA')
+  await userEvent.selectOptions(screen.getAllByLabelText('La otra cuenta es')[1]!, 'mp_ahorro')
+  await userEvent.click(screen.getByRole('button', { name: 'Subir regla: FIMA' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Bajar regla: PAGO TARJETA VISA' }))
+  await guardar()
+  await screen.findByRole('status')
+  expect(guardada('galicia_ca')!.transferencias).toEqual([
+    { match: '^FIMA', cuenta: 'mp_ahorro' },
+    { match: '^PAGO TARJETA VISA', cuenta: 'visa_galicia' },
+    { match: 'FIMA (PREMIUM|AHORRO)', cuenta: 'fima' },
+  ])
+})
+
+test('los formatos se traducen; uno desconocido usa el nombre de la API', async () => {
+  iniciarSesionMock('usuario1')
+  cambiarIdioma('en')
+  server.use(
+    http.get('/api/configuracion/cuentas', () =>
+      HttpResponse.json({
+        ...configuracionDe('usuario1'),
+        formatos: [
+          { formato: 'visa_galicia_v2', nombre: 'Visa Galicia, desde mayo (PDF)', tarjeta: true },
+          { formato: 'banco_x', nombre: 'Banco X (CSV)', tarjeta: false },
+        ],
+      }),
+    ),
+  )
+  renderizar('/cuentas')
+  expect(await screen.findByRole('row', { name: /^Visa Galicia/ })).toHaveTextContent(
+    'Visa Galicia, from May 2026 (PDF)',
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Edit: Visa Galicia' }))
+  expect(screen.getByLabelText('Visa Galicia, from May 2026 (PDF)')).toBeChecked()
+  expect(screen.getByLabelText('Banco X (CSV)')).not.toBeChecked()
 })
 
 test('las tarjetas y con qué se pagan aparecen solo con un formato de tarjeta', async () => {
