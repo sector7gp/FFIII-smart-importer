@@ -12,6 +12,7 @@ import { Perfil } from './paginas/Perfil'
 import { PrimerIngreso } from './paginas/PrimerIngreso'
 import { Revisar } from './paginas/Revisar'
 import { Subir } from './paginas/Subir'
+import { Usuarios } from './paginas/Usuarios'
 import type { TokenPorConfirmar } from './perfil/TokenFirefly'
 import { useSesion } from './sesion/sesion'
 
@@ -82,12 +83,13 @@ function ConSesion({ yo }: { yo: Yo }) {
 
   return (
     <Routes>
-      <Route element={<Layout usuario={yo.usuario} />}>
+      <Route element={<Layout yo={yo} />}>
         <Route index element={<Navigate to="/subir" replace />} />
         <Route path="login" element={<Navigate to="/subir" replace />} />
         <Route path="subir" element={<Subir />} />
         <Route path="revisar/:id" element={<Revisar />} />
         <Route path="historial" element={<Historial />} />
+        {yo.admin && <Route path="usuarios" element={<Usuarios />} />}
         <Route path="perfil" element={<Perfil yo={yo} />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>

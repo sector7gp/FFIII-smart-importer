@@ -22,17 +22,9 @@ const sesionQuery = queryOptions({
   },
 })
 
-// TODO contrato: el back anterior a la v0.5 manda solo el usuario, y todo se definía en el servidor.
-const ANTES_DE_V05 = {
-  admin: false,
-  gestion: 'servidor',
-  debe_cambiar_password: false,
-  tiene_token: true,
-} as const
-
 async function leerYo(): Promise<Yo | null> {
   try {
-    return { ...ANTES_DE_V05, ...(await resolver(api.GET('/api/me'))) }
+    return await resolver(api.GET('/api/me'))
   } catch (error) {
     if (esSinSesion(error)) return null
     throw error
@@ -71,10 +63,10 @@ export function crearQueryClient(): QueryClient {
   // La sesión vence: cualquier llamada puede responder que ya no la hay.
   const onError = (error: Error) => {
     if (esSinSesion(error)) void cerrar(queryClient)
-    // Falta un paso del primer ingreso: /api/me dice cuál.
+    // Falta un paso del primer ingreso, o dejó de ser administrador: lo dice /api/me.
     else if (
       error instanceof ErrorApi &&
-      ['cambiar_password', 'falta_token'].includes(error.codigo)
+      ['cambiar_password', 'falta_token', 'no_autorizado'].includes(error.codigo)
     ) {
       void queryClient.invalidateQueries({ queryKey: sesionQuery.queryKey })
     }

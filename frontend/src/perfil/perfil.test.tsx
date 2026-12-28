@@ -106,13 +106,6 @@ test('un usuario del servidor no puede cambiar contraseña ni token', async () =
   expect(screen.queryByLabelText('Token de Firefly')).not.toBeInTheDocument()
 })
 
-test('con el back anterior a la v0.5, todo sigue como antes', async () => {
-  iniciarSesionMock('usuario1')
-  server.use(http.get('/api/me', () => HttpResponse.json({ usuario: 'usuario1' })))
-  renderizar()
-  expect(await screen.findByRole('heading', { name: 'Subir extractos' })).toBeVisible()
-})
-
 test('si una llamada dice que falta el token, lo pide', async () => {
   iniciarSesionMock('usuario2')
   // Mi perfil no pide subidas: la primera respuesta con el error es la del Historial.

@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router'
+import type { Yo } from '../api/esquema'
 import { textoError } from '../i18n/errores'
 import { useTextos } from '../i18n/idioma'
 import { useLogout } from '../sesion/sesion'
 import estilos from './Layout.module.css'
 import { SelectorIdioma } from './SelectorIdioma'
 
-export function Layout({ usuario }: { usuario: string }) {
+export function Layout({ yo: { usuario, admin } }: { yo: Yo }) {
   const t = useTextos()
   const logout = useLogout()
 
@@ -16,6 +17,7 @@ export function Layout({ usuario }: { usuario: string }) {
         <nav className={estilos.nav} aria-label={t.menu.principal}>
           <NavLink to="/subir">{t.menu.subir}</NavLink>
           <NavLink to="/historial">{t.menu.historial}</NavLink>
+          {admin && <NavLink to="/usuarios">{t.menu.usuarios}</NavLink>}
         </nav>
         <div className={estilos.sesion}>
           {logout.isError && (
