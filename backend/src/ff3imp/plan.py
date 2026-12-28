@@ -5,6 +5,7 @@ import re
 from collections.abc import Collection, Iterable
 from datetime import date, timedelta
 from decimal import Decimal
+from difflib import SequenceMatcher
 from typing import Literal
 
 from pydantic import BaseModel
@@ -25,6 +26,8 @@ POSIBLE_TRANSFERENCIA = "posible_transferencia"
 _PAGO = re.compile(r"^(SU PAGO|PAGO DEL RESUMEN)\b", re.IGNORECASE)
 # El Galicia muestra lo del fin de semana con esa fecha y, al pasar al día hábil, la cambia.
 _CAMBIAN_LA_FECHA = {"galicia_xlsx"}
+# Payoneer da los mismos movimientos en dos reportes, que pueden describirlos distinto.
+_CAMBIAN_EL_TEXTO = {"payoneer_csv"}
 
 
 class Fila(BaseModel):
@@ -159,7 +162,33 @@ def _coincidentes(
                 elegida = max(candidatas, key=lambda t: _mismo_texto(m, t))
                 libres.remove(elegida)
                 encontrados[m.external_id] = elegida
+        if margen == 0:
+            _emparejar_sin_texto(movimientos, libres, encontrados)
     return encontrados
+
+
+def _emparejar_sin_texto(
+    movimientos: Collection[Movimiento],
+    libres: list[TransaccionFF3],
+    encontrados: dict[str, TransaccionFF3],
+) -> None:
+    """Une por fecha e importe lo que otro reporte de la misma fuente describe distinto.
+
+    Sigue siendo uno a uno: si hay dos iguales y se cargó uno solo, el otro es nuevo. Para saber
+    cuál, eligen primero los de texto más parecido.
+    """
+    pares = [
+        (SequenceMatcher(None, m.descripcion.upper(), t.descripcion.upper()).ratio(), m, t)
+        for m in movimientos
+        if m.fuente in _CAMBIAN_EL_TEXTO and m.external_id not in encontrados
+        for t in libres
+        if t.fecha == m.fecha and t.importes.get(m.moneda) == m.importe
+    ]
+    for _, m, t in sorted(pares, key=lambda par: par[0], reverse=True):
+        # Por identidad: dos transacciones distintas pueden tener los mismos datos.
+        posicion = next((i for i, libre in enumerate(libres) if libre is t), None)
+        if m.external_id not in encontrados and posicion is not None:
+            encontrados[m.external_id] = libres.pop(posicion)
 
 
 def _es_el_mismo(m: Movimiento, t: TransaccionFF3, inicio: date, importada: bool) -> bool:
