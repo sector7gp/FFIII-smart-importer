@@ -8,7 +8,7 @@ Importador de extractos bancarios y resúmenes de tarjeta a [Firefly III](https:
 - **Categorías**: reglas propias → caché → Claude Haiku (opcional) → revisión manual.
 - **Control de saldo**: un resumen que no cierra al centavo contra su total no se carga.
 - **Deshacer**: cada carga queda etiquetada en Firefly (`ff3imp:<lote_id>`) y se puede revertir.
-- **Multiusuario**: cada usuario carga en su propio usuario de Firefly, con su token.
+- **Multiusuario**: cada usuario carga en su propio usuario de Firefly, con su token. El alta y las cuentas se manejan desde la web.
 
 > El diseño completo está en [`PLAN.md`](PLAN.md) y el contrato de la API en [`docs/api.md`](docs/api.md).
 
@@ -32,7 +32,7 @@ Importador de extractos bancarios y resúmenes de tarjeta a [Firefly III](https:
 
 ## Formatos soportados
 
-| Formato (`formato` en `cuentas.yaml`) | Archivo | Fuente |
+| Formato | Archivo | Fuente |
 |---|---|---|
 | `visa_galicia_v1` | PDF | Resumen Visa Banco Galicia, formato hasta abril 2026 |
 | `visa_galicia_v2` | PDF | Resumen Visa Banco Galicia, formato desde mayo 2026 ("CONSOLIDADO / DETALLE DEL CONSUMO") |
@@ -66,12 +66,14 @@ mkdir -p ~/ff3imp/config ~/ff3imp/data
 cd ~/ff3imp
 curl -fsSLO https://raw.githubusercontent.com/sector7gp/FFIII-smart-importer/main/compose.yaml
 curl -fsSL https://raw.githubusercontent.com/sector7gp/FFIII-smart-importer/main/.env.example -o .env
-curl -fsSL https://raw.githubusercontent.com/sector7gp/FFIII-smart-importer/main/config/cuentas.example.yaml -o config/cuentas.yaml
-curl -fsSL https://raw.githubusercontent.com/sector7gp/FFIII-smart-importer/main/config/reglas.example.yaml -o config/reglas.yaml
+printf 'usuarios:\n  usuario1:\n    token_env: FF3_TOKEN_USUARIO1\n' > config/cuentas.yaml
+echo 'usuario1: []' > config/reglas.yaml
 chmod 600 .env config/cuentas.yaml
 ```
 
 > `.env`, `config/cuentas.yaml` y `config/reglas.yaml` **tienen que existir antes de arrancar**. Si falta `.env`, Docker crea una carpeta con ese nombre y el contenedor no levanta.
+
+`usuario1` es el **administrador**: se define en estos archivos y da de alta a los demás desde la web. Si querés otro nombre, cambialo ahora en los dos archivos de `config/` y en `WEB_PASSWORD_<NOMBRE>`. No lo cambies después: el historial queda asociado a él.
 
 Queda así:
 
@@ -82,7 +84,7 @@ ff3imp/
 ├── config/
 │   ├── cuentas.yaml
 │   └── reglas.yaml
-└── data/            # historial, archivos subidos, caché y registro de lotes
+└── data/            # usuarios, cuentas, historial, archivos subidos, caché y registro de lotes
 ```
 
 ### 2. Completar el `.env`
@@ -90,9 +92,10 @@ ff3imp/
 | Variable | Qué poner |
 |---|---|
 | `FF3_URL` | URL de Firefly, con `https://` y sin `/` al final |
-| `FF3_TOKEN_USUARIO1` / `FF3_TOKEN_USUARIO2` | Token personal de cada usuario de Firefly |
-| `WEB_SESSION_SECRET` | 32+ caracteres al azar: `openssl rand -hex 32` |
-| `WEB_PASSWORD_USUARIO1` / `WEB_PASSWORD_USUARIO2` | **Hash** bcrypt de la contraseña web (ver abajo), entre comillas simples |
+| `FF3_TOKEN_USUARIO1` | Tu token personal de Firefly |
+| `WEB_SESSION_SECRET` | 32+ caracteres al azar: `openssl rand -hex 32`. También cifra los tokens cargados en la web: si lo cambiás, cada persona tiene que volver a cargar el suyo |
+| `WEB_PASSWORD_USUARIO1` | **Hash** bcrypt de tu contraseña web (ver abajo), entre comillas simples |
+| `WEB_ADMIN` | Opcional: quién es el administrador. Por defecto, el primer usuario de `cuentas.yaml` |
 | `ANTHROPIC_API_KEY` | Opcional. Sin clave, lo no resuelto queda sin categoría |
 | `CATEGORIZER_MODEL` | Modelo para categorizar (por defecto `claude-haiku-5-5`) |
 | `TZ` | `America/Argentina/Buenos_Aires` |
@@ -100,7 +103,7 @@ ff3imp/
 | `PUERTO` | Puerto del host, si no es 8000 |
 | `FF3IMP_IMAGEN` | Opcional: imagen a usar (por defecto `ghcr.io/sector7gp/ffiii-smart-importer:latest`) |
 
-**Contraseña web de cada usuario.** Generá el hash con la misma imagen (te pide la contraseña dos veces, sin mostrarla):
+**Tu contraseña web.** Generá el hash con la misma imagen (te pide la contraseña dos veces, sin mostrarla):
 
 ```bash
 docker run --rm -it ghcr.io/sector7gp/ffiii-smart-importer:latest ff3imp hash-password
@@ -112,17 +115,11 @@ Pegá el resultado tal cual, **con** sus comillas simples:
 WEB_PASSWORD_USUARIO1='$2b$12$....'
 ```
 
-Un usuario sin hash no puede entrar a la web.
+Sin el hash no podés entrar a la web.
 
-### 3. Completar `config/cuentas.yaml`
+Las variables `..._USUARIO2` del ejemplo se pueden dejar vacías: los demás usuarios cargan su contraseña y su token en la web.
 
-Ver [Configuración](#configuración). Para conocer los IDs de las cuentas de Firefly, levantá el contenedor (paso 4) y corré:
-
-```bash
-docker compose exec ff3imp ff3imp accounts --user usuario1
-```
-
-### 4. Levantar
+### 3. Levantar
 
 ```bash
 docker compose up -d
@@ -131,6 +128,10 @@ docker compose logs -f     # si algo falla, el motivo aparece acá
 ```
 
 Abrí `http://<ip-del-servidor>:8000` y entrá con `usuario1` y tu contraseña.
+
+### 4. Configurar tus cuentas
+
+En la web, entrá a **Mis cuentas** y agregá las que reciben archivos. Los campos están explicados en [Configuración](#mis-cuentas).
 
 > **No expongas el puerto a internet.** Usalo en la red local, por VPN, o detrás de un proxy con HTTPS. Si va detrás de un proxy, la cookie de sesión se marca como segura según `X-Forwarded-Proto`.
 
@@ -165,45 +166,26 @@ y en el `.env` de la instalación: `FF3IMP_IMAGEN=ff3imp:local`.
 
 ## Configuración
 
-### `config/cuentas.yaml`
+### Mis cuentas
 
-Define, por usuario, qué cuentas de Firefly recibe cada fuente. Ejemplo comentado en [`config/cuentas.example.yaml`](config/cuentas.example.yaml).
+Cada persona configura las suyas en la web. Los cambios valen para los próximos archivos, sin reiniciar. Lo que ya está para revisar no se recalcula: para eso, descartá la subida y volvé a subir el archivo.
 
-```yaml
-usuarios:
-  usuario1:
-    token_env: FF3_TOKEN_USUARIO1      # variable del .env con su token
-    cuentas:
-      galicia_ca:
-        ff3_id: 6                      # ID de la cuenta en Firefly
-        moneda: ARS                    # ARS | USD
-        formato: galicia_xlsx          # lector (o lista de lectores) que acepta
-        identificadores: ["1234567"]   # datos del archivo que indican que es de esta cuenta
-        transferencias:                # cómo reconocer transferencias propias por descripción
-          - { match: "^PAGO TARJETA VISA", cuenta: visa_galicia }
-      visa_galicia:
-        ff3_id: 16
-        moneda: ARS
-        formato: [visa_galicia_v1, visa_galicia_v2]
-        tarjetas: ["1234"]             # últimos 4 dígitos, entre comillas
-        identificadores: ["<nro-cuenta>"]
-        pagos_desde: { ARS: galicia_ca, USD: galicia_ca_usd }  # desde dónde se paga el resumen
-      fima:
-        { ff3_id: 80, moneda: ARS, formato: null }  # solo como contraparte de transferencias
-  usuario2:
-    token_env: FF3_TOKEN_USUARIO2
-    cuentas: {}
-```
+1. En **Agregar una cuenta de Firefly**, elegí una y tocá **Configurar**. La lista trae tus cuentas de activo en ARS o USD, activas y todavía sin configurar.
+2. Completá los campos y tocá **Agregar cuenta**.
 
 | Campo | Para qué sirve |
 |---|---|
-| `ff3_id` | Cuenta de Firefly donde se cargan los movimientos (`ff3imp accounts` lista los IDs) |
-| `moneda` | Moneda de la cuenta. Separa, por ejemplo, la caja en pesos de la de dólares |
-| `formato` | Lectores que acepta la cuenta. `null` = solo contraparte de transferencias |
-| `tarjetas` | Últimos 4 dígitos de las tarjetas del resumen (titular y adicionales) |
-| `identificadores` | Número de cuenta, CBU, alias o CUIT que figuran en el archivo |
-| `pagos_desde` | En tarjetas: cuenta desde la que se paga el resumen, por moneda |
-| `transferencias` | Reglas (regex sobre la descripción) para saber cuál es la otra cuenta de una transferencia propia |
+| Archivos que recibe | Los formatos que acepta la cuenta. Sin ninguno, solo sirve como la otra cuenta de una transferencia |
+| Tarjetas | Últimos 4 dígitos de las tarjetas del resumen (titular y adicionales). Aparece al elegir un formato de tarjeta |
+| Con qué cuenta se paga | Desde qué cuenta se paga el resumen, por moneda. Aparece al elegir un formato de tarjeta |
+| Identificadores | Número de cuenta, CBU, alias o CUIT que figuran en el archivo |
+| Transferencias a otras cuentas tuyas | Cuál es la otra cuenta de una transferencia propia, según cómo empieza la descripción. Vale la primera regla que coincide |
+
+Agregá primero las cuentas desde las que pagás y después las tarjetas: solo se puede elegir una cuenta que ya esté en la lista.
+
+**Si te renuevan una tarjeta**, sumá los últimos 4 nuevos sin borrar los anteriores. Hasta entonces, sus resúmenes se rechazan.
+
+**Una cuenta con subidas, o que usa otra cuenta, no se puede quitar.** Dejala sin formatos: sigue en la lista, pero no recibe archivos.
 
 **Cómo se asigna la cuenta de un archivo subido:**
 1. Por los últimos 4 de la tarjeta.
@@ -211,9 +193,21 @@ usuarios:
 3. Si no hay coincidencias pero solo una cuenta del usuario acepta ese formato y esa moneda, se asigna por formato. La web lo indica: si no corresponde, descartá la subida.
 4. Si quedan varias, la web pide elegir. Si el archivo es de una cuenta de otro usuario, se rechaza.
 
+### `config/cuentas.yaml`
+
+Define a los usuarios que se administran en el servidor, como `usuario1`, y de qué variable del `.env` sale su token. También puede traer sus cuentas, con los campos comentados en [`config/cuentas.example.yaml`](config/cuentas.example.yaml).
+
+**Las cuentas del archivo se copian a la base una sola vez**, la primera vez que arranca la web. Desde ahí se cambian en **Mis cuentas**, y lo que edites en el archivo no se usa: el log lo avisa al arrancar. Para descartar lo configurado en la web y volver a copiarlas:
+
+```bash
+docker compose exec ff3imp ff3imp importar-cuentas --user usuario1
+```
+
 ### `config/reglas.yaml`
 
 Comercio → categoría, por usuario. Gana la primera regla que coincide. Las categorías **tienen que existir en Firefly**: el importador nunca crea categorías.
+
+Solo sirve para los usuarios de `cuentas.yaml`: si nombra a uno creado en la web, la app no arranca. Para ellos, las categorías que confirman al revisar quedan recordadas.
 
 ```yaml
 usuario1:
@@ -221,7 +215,6 @@ usuario1:
     categoria: Movilidad
   - match: '^OSDE'
     categoria: Salud
-usuario2: []
 ```
 
 Para armar la primera versión a partir de lo que ya categorizaste en Firefly:
@@ -241,9 +234,7 @@ Después de cambiar `.env` o `config/`, reiniciá: `docker compose restart`.
 
 ## Agregar un usuario
 
-Cada persona tiene su usuario de Firefly y su usuario de la web, y ve solo sus subidas y sus cuentas. El alta la hace quien administra el servidor, a mano. En los ejemplos el usuario nuevo es `usuario2`.
-
-El nombre se puede elegir: letras sin acento, números y `_`. Es el mismo en `cuentas.yaml`, en `reglas.yaml`, en `--user` y en la web, y en mayúsculas en `WEB_PASSWORD_<NOMBRE>`. No lo cambies después: el historial queda asociado a él.
+Cada persona tiene su usuario de Firefly y su usuario de la web, y ve solo sus subidas y sus cuentas. Ser administrador no permite ver las de los demás.
 
 ### 1. Crear su usuario en Firefly
 
@@ -255,81 +246,52 @@ Si todavía no tiene uno, con tu usuario administrador de Firefly:
 
 Después, esa persona crea en Firefly sus **cuentas** (bancos, tarjetas, billeteras) y sus **categorías**: el importador no las crea.
 
-### 2. Obtener su token
+### 2. Crear su usuario en la web
 
-**Con la sesión de esa persona**, no con la tuya: *Options → Profile → OAuth → Personal Access Tokens → Create new token*. Firefly lo muestra una sola vez.
+Con tu usuario administrador, en **Usuarios**:
 
-> El token define en qué Firefly se carga. Si lo creás con tu sesión, sus movimientos van a parar a tus cuentas. Además da acceso completo a sus datos: no lo mandes por mail ni por chat.
+1. En **Usuario nuevo**, elegí el nombre: de 3 a 30 letras minúsculas sin acento, números o `_`. No se puede cambiar después.
+2. Tocá **Crear usuario** y copiá la **contraseña provisoria**: se muestra una sola vez.
+3. Pasásela a esa persona por un medio seguro.
 
-### 3. Completar el `.env`
+### 3. Primer ingreso
 
-Generá el hash de su contraseña web. Conviene que la escriba esa persona:
+Lo hace esa persona. La web la guía:
 
-```bash
-docker compose exec ff3imp ff3imp hash-password
-```
+1. Entra con la contraseña provisoria y elige la suya, de 12 caracteres o más.
+2. Crea su token **en Firefly, con su propia sesión** (*Options → Profile → OAuth → Personal Access Tokens → Create new token*) y lo pega en la web.
+3. Confirma que el email que aparece es el suyo.
 
-```
-FF3_TOKEN_USUARIO2=<su token>
-WEB_PASSWORD_USUARIO2='$2b$12$....'
-```
+> El token define en qué Firefly se carga. Si es de otra persona, los movimientos van a parar a las cuentas de ella. Además da acceso completo a sus datos: no se manda por mail ni por chat.
 
-### 4. Darlo de alta en `config/cuentas.yaml`
+### 4. Configurar sus cuentas
 
-Al principio, sin cuentas:
+En **Mis cuentas**, como se explica en [Configuración](#mis-cuentas).
 
-```yaml
-usuarios:
-  usuario1:
-    # ... lo que ya tenías
-  usuario2:
-    token_env: FF3_TOKEN_USUARIO2
-    cuentas: {}
-```
+> Completen **Tarjetas** e **Identificadores** los dos: así, si alguien sube por error un archivo del otro, se rechaza. Algunos archivos, como los CSV de Nación y de Mercado Pago, no dicen de quién son y se asignan a la cuenta de quien los sube.
 
-Reiniciá y listá sus cuentas de Firefly:
+### 5. Aprovechar su historial (opcional)
+
+Si ya tiene movimientos con categoría en Firefly, quien administra el servidor puede hacer que se usen en sus importaciones. Solo lee de Firefly:
 
 ```bash
-docker compose restart
-docker compose exec ff3imp ff3imp accounts --user usuario2
+docker compose exec ff3imp ff3imp bootstrap-rules --user <usuario> --desde 2026-01-01 --salida data/reglas-<usuario>.yaml
 ```
 
-**Tienen que aparecer las cuentas de esa persona.** Si ves las tuyas, el token es el equivocado: volvé al paso 2.
-
-Con esos IDs, completá sus cuentas. Los campos son los de [Configuración](#configuración):
-
-```yaml
-  usuario2:
-    token_env: FF3_TOKEN_USUARIO2
-    cuentas:
-      nacion_ca:
-        ff3_id: 101
-        moneda: ARS
-        formato: bna_csv
-      visa_nacion:
-        ff3_id: 102
-        moneda: ARS
-        formato: visa_nacion
-        tarjetas: ["1234"]
-        pagos_desde: { ARS: nacion_ca }
-```
-
-> Completá `tarjetas` e `identificadores` en los dos usuarios: así, si alguien sube por error un archivo del otro, se rechaza. Algunos archivos, como los CSV de Nación y de Mercado Pago, no dicen de quién son y se asignan a la cuenta de quien los sube.
-
-### 5. Reglas y categorías (opcional)
-
-En `config/reglas.yaml`, sus reglas van debajo de `usuario2:`. Reiniciá para que tome los cambios. Si ya tiene movimientos con categoría en Firefly, aprovechalos:
-
-```bash
-docker compose restart
-docker compose exec ff3imp ff3imp bootstrap-rules --user usuario2 --desde 2026-01-01 --salida data/reglas-usuario2.yaml
-```
+El archivo que genera se puede ignorar: `reglas.yaml` no acepta usuarios creados en la web.
 
 ### 6. Probar
 
-Que entre a la web con su usuario, suba un archivo y revise los movimientos, sin cargar. La cuenta tiene que ser la suya, y lo que ya esté en su Firefly tiene que figurar como duplicado. Antes de la primera carga, hacé un backup de Firefly.
+Que suba un archivo y revise los movimientos, sin cargar. La cuenta tiene que ser la suya, y lo que ya esté en su Firefly tiene que figurar como duplicado. Antes de la primera carga, hacé un backup de Firefly.
 
-**Para quitarle el acceso**, borrá su `WEB_PASSWORD_...` del `.env`, reiniciá y eliminá el token desde su perfil de Firefly.
+### Administrar usuarios
+
+En **Usuarios**, el administrador puede:
+
+- **Resetear contraseña**, si alguien la olvidó. Genera otra provisoria y cierra sus sesiones.
+- **Desactivar** a alguien: no puede entrar y se cierran sus sesiones, pero su historial se conserva. Su token queda guardado: para anularlo, hay que eliminarlo en Firefly.
+
+Cada persona cambia su contraseña y su token en **Mi perfil**. Los usuarios de `cuentas.yaml` son la excepción: su contraseña y su token se cambian en el `.env`, y hay que reiniciar.
 
 ---
 
@@ -355,7 +317,8 @@ Dentro del contenedor: `docker compose exec ff3imp ff3imp <comando>`.
 | `push ARCHIVO --user U [--cuenta C] [--yes]` | Muestra el plan y, con confirmación, carga | **Sí** |
 | `rollback --lote ID --user U [--yes]` | Borra de Firefly las transacciones de un lote | **Sí** |
 | `bootstrap-rules --user U --desde AAAA-MM-DD` | Recuerda las categorías del historial y propone reglas | No |
-| `hash-password` | Genera el hash de una contraseña web | No |
+| `importar-cuentas --user U [--yes]` | Reemplaza las cuentas configuradas en la web por las de `cuentas.yaml` | No |
+| `hash-password` | Genera el hash de una contraseña web del `.env` | No |
 
 `--anio` sirve para los resúmenes de Mercado Pago, que no traen el año (por defecto, el actual).
 
@@ -384,7 +347,7 @@ FF3IMP_IMAGEN=ghcr.io/sector7gp/ffiii-smart-importer:0.4.0     # o :sha-<commit>
 docker compose up -d
 ```
 
-**Respaldar** la carpeta `data/` (historial, archivos subidos, caché de categorías y registro de lotes que usa `rollback`), además de `.env` y `config/`.
+**Respaldar** la carpeta `data/` (usuarios, cuentas, historial, archivos subidos, caché de categorías y registro de lotes que usa `rollback`), además de `.env` y `config/`. Quien tenga `data/` y `.env` puede descifrar los tokens de Firefly: guardá esa copia en un lugar protegido.
 
 ---
 
@@ -413,7 +376,7 @@ La primera vez, en GitHub → *Packages → ffiii-smart-importer → Package set
 
 ### Configuración
 
-En la raíz del repo, `.env`, `config/cuentas.yaml` y `config/reglas.yaml` (copiados de los `.example`). Están en `.gitignore`: **nunca se suben**.
+En la raíz del repo, `.env` (copiado de `.env.example`), `config/cuentas.yaml` y `config/reglas.yaml` (como en [Preparar la carpeta](#1-preparar-la-carpeta)). Están en `.gitignore`: **nunca se suben**.
 
 ### Backend
 
@@ -461,7 +424,9 @@ bash .github/probar-imagen.sh ff3imp:local   # la levanta con datos inventados y
 ## Seguridad y privacidad
 
 - **El repo es público.** Nunca se commitean datos personales: tokens, contraseñas, números de cuenta o tarjeta, CUIT, nombres ni extractos reales. Todo eso vive en `.env`, `config/*.yaml` y `data/`, ignorados por git. Los fixtures de tests están anonimizados.
-- Los tokens de Firefly y la API key de Anthropic nunca salen del backend: la web solo tiene una cookie de sesión `HttpOnly`.
+- La API nunca devuelve los tokens de Firefly ni la API key de Anthropic: el navegador solo guarda una cookie de sesión `HttpOnly`.
+- Los tokens cargados en la web se guardan cifrados, con una clave que sale de `WEB_SESSION_SECRET`. Quien administra el servidor tiene esa clave.
+- Sin HTTPS, las contraseñas y los tokens viajan sin cifrar por la red.
 - Las contraseñas web se guardan solo como hash bcrypt.
 - A Claude Haiku solo se le envían el nombre normalizado de cada comercio sin resolver y un importe, junto con la lista de categorías y ejemplos de comercio → categoría del mismo usuario; nunca números de cuenta, tarjeta ni CUIT. Ese nombre puede ser el de una **persona**, si el extracto lo trae en una transferencia. Para no enviar nada, dejá `ANTHROPIC_API_KEY` vacía.
 - El contenedor corre sin privilegios, con sistema de archivos de solo lectura salvo `data/`.
@@ -474,10 +439,13 @@ bash .github/probar-imagen.sh ff3imp:local   # la levanta con datos inventados y
 |---|---|
 | El contenedor no arranca y `.env` es una carpeta | Se levantó sin crear antes el archivo. `docker compose down`, borrá la carpeta `.env`, creá el archivo y volvé a levantar |
 | `Falta WEB_SESSION_SECRET en el .env` / `tiene que tener al menos 32 caracteres` | Generalo con `openssl rand -hex 32` |
-| No puedo entrar con mi contraseña | Falta el hash en `WEB_PASSWORD_<USUARIO>`, o se pegó sin comillas simples. Generalo de nuevo y reiniciá |
+| No puedo entrar con mi contraseña | Usuario creado en la web: pedile al administrador que la resetee, o que revise si está desactivado. Usuario del servidor: falta el hash en `WEB_PASSWORD_<USUARIO>`, o se pegó sin comillas simples; generalo de nuevo y reiniciá |
+| La web vuelve a pedir el token de Firefly | Cambió `WEB_SESSION_SECRET` y ya no se puede descifrar. Creá otro en Firefly y cargalo |
+| Edité `cuentas.yaml` y no cambia nada | Las cuentas ya se administran en la web. Cambialas en **Mis cuentas**, o corré `ff3imp importar-cuentas` |
+| `reglas.yaml` nombra usuarios desconocidos | Solo acepta usuarios de `cuentas.yaml`. Quitá los creados en la web |
 | En la web entro con `prueba1` | El front está en modo prueba (`npm run dev`). Usá `npm run dev:api` con el backend levantado, o la imagen Docker |
 | "Este archivo es de otro usuario" en modo prueba | Es un caso simulado de los mocks (nombre de archivo con `nacion`). En modo real se decide por el contenido |
-| Siempre pide elegir la cuenta | Hay más de una cuenta posible para ese formato y moneda. Agregá un `identificador` que figure en el archivo |
+| Siempre pide elegir la cuenta | Hay más de una cuenta posible para ese formato y moneda. En **Mis cuentas**, agregá un identificador que figure en el archivo |
 | `pip install -e` falla con "setup.py not found" (macOS) | Estás usando el Python 3.9 del sistema. Creá el venv con Python 3.12 |
 | `No such command` en `ff3imp` | El código instalado es de otra rama: `git checkout main && git pull && pip install -e ".[dev]"` |
 | El resumen no cierra contra su total | El lote se rechaza entero a propósito. Revisá si el PDF está completo o si cambió el formato del banco |
