@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, resolver } from '../api/cliente'
-import { actualizarSesion } from '../sesion/sesion'
+import { actualizarSesion, releerSesion } from '../sesion/sesion'
 
 // En las dos, gcTime 0: la contraseña y el token no quedan en la caché de mutaciones.
 
@@ -22,8 +22,23 @@ export function useGuardarToken(onGuardado: (email: string) => void) {
     onSuccess: ({ usuario_firefly }) => {
       onGuardado(usuario_firefly)
       actualizarSesion(queryClient, { tiene_token: true })
+      // Con otro usuario de Firefly cambia el nombre por defecto.
+      void releerSesion(queryClient)
     },
     gcTime: 0,
+  })
+}
+
+/** `null` vuelve al nombre por defecto. */
+export function useCambiarNombre(onGuardado: () => void) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (nombre: string | null) =>
+      resolver(api.PUT('/api/me/nombre', { body: { nombre } })),
+    onSuccess: (yo) => {
+      onGuardado()
+      actualizarSesion(queryClient, yo)
+    },
   })
 }
 

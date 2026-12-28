@@ -24,7 +24,9 @@ const sesionQuery = queryOptions({
 
 async function leerYo(): Promise<Yo | null> {
   try {
-    return await resolver(api.GET('/api/me'))
+    // TODO contrato: el back anterior a la v0.6 no manda el nombre.
+    const yo = await resolver(api.GET('/api/me'))
+    return { nombre: yo.usuario, nombre_personalizado: false, ...yo }
   } catch (error) {
     if (esSinSesion(error)) return null
     throw error
@@ -50,6 +52,11 @@ export function actualizarSesion(queryClient: QueryClient, cambio: Partial<Yo>) 
   queryClient.setQueryData(sesionQuery.queryKey, (yo) => yo && { ...yo, ...cambio })
   olvidarDatos(queryClient)
   avisarOtrasPestanas()
+}
+
+/** Vuelve a pedir quién es, por si el servidor cambió algo más. */
+export function releerSesion(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: sesionQuery.queryKey })
 }
 
 /** Pasa a "sin sesión": la app muestra el login. */

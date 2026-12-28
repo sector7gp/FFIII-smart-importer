@@ -14,6 +14,8 @@ export interface UsuarioMock {
   password: string
   activo: boolean
   creado: string | null
+  /** Lo que va antes de la @ en el email de Firefly, si ya se conoce. */
+  nombreFirefly: string | null
 }
 
 /** usuario1 se define en el servidor; usuario2 y usuario3, en la web. usuario3 nunca entró. */
@@ -22,8 +24,11 @@ function crearUsuarios(): Record<string, UsuarioMock> {
     password: USUARIOS_MOCK[usuario]!,
     activo: true,
     creado: cambios.gestion === 'servidor' ? null : '2026-12-28T10:15:00-03:00',
+    nombreFirefly: null,
     yo: {
       usuario,
+      nombre: usuario,
+      nombre_personalizado: false,
       admin: false,
       gestion: 'web',
       debe_cambiar_password: false,
@@ -32,7 +37,10 @@ function crearUsuarios(): Record<string, UsuarioMock> {
     },
   })
   return {
-    usuario1: crear('usuario1', { admin: true, gestion: 'servidor' }),
+    usuario1: {
+      ...crear('usuario1', { admin: true, gestion: 'servidor', nombre: 'persona' }),
+      nombreFirefly: 'persona',
+    },
     usuario2: crear('usuario2', {}),
     usuario3: crear('usuario3', { debe_cambiar_password: true, tiene_token: false }),
   }

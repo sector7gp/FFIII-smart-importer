@@ -1,13 +1,14 @@
 // Nombres cortos para los tipos de `generado.ts` (`npm run api:tipos`).
-import type { components } from './generado'
+import type { components, paths as Generados } from './generado'
+import type { PathsV06 } from './v06'
 
-export type { paths } from './generado'
+export type { Usuario, Yo } from './v06'
+
+export type paths = Generados & PathsV06
 
 type Esquemas = components['schemas']
 
 export type CuerpoError = Esquemas['RespuestaError']
-export type Yo = Esquemas['Perfil']
-export type Usuario = Esquemas['DatosUsuario']
 export type ConPasswordProvisoria = Esquemas['ConPasswordProvisoria']
 export type Configuracion = Esquemas['Configuracion']
 export type CuentaConfigurada = Esquemas['CuentaConfigurada']

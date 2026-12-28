@@ -41,6 +41,10 @@
 }
 
 .perfil {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--texto);
 }
 

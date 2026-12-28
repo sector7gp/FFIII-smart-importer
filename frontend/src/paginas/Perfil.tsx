@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Yo } from '../api/esquema'
 import { useTextos } from '../i18n/idioma'
+import { FormularioNombre } from '../perfil/FormularioNombre'
 import { FormularioPassword } from '../perfil/FormularioPassword'
 import { TokenFirefly, type TokenPorConfirmar } from '../perfil/TokenFirefly'
 
@@ -14,8 +15,13 @@ export function Perfil({ yo }: { yo: Yo }) {
       <p>
         {t.login.usuario}: <strong>{yo.usuario}</strong>
       </p>
+      <h2>{t.perfil.nombre}</h2>
+      <FormularioNombre yo={yo} />
       {yo.gestion === 'servidor' ? (
-        <p>{t.perfil.enServidor}</p>
+        <>
+          <h2>{t.perfil.acceso}</h2>
+          <p>{t.perfil.enServidor}</p>
+        </>
       ) : (
         <>
           <h2>{t.perfil.password}</h2>

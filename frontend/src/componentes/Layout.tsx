@@ -6,7 +6,7 @@ import { useLogout } from '../sesion/sesion'
 import estilos from './Layout.module.css'
 import { SelectorIdioma } from './SelectorIdioma'
 
-export function Layout({ yo: { usuario, admin } }: { yo: Yo }) {
+export function Layout({ yo: { nombre, admin } }: { yo: Yo }) {
   const t = useTextos()
   const logout = useLogout()
 
@@ -27,8 +27,8 @@ export function Layout({ yo: { usuario, admin } }: { yo: Yo }) {
             </span>
           )}
           <SelectorIdioma />
-          <NavLink to="/perfil" className={estilos.perfil} aria-label={t.menu.perfil(usuario)}>
-            {usuario}
+          <NavLink to="/perfil" className={estilos.perfil} aria-label={t.menu.perfil(nombre)}>
+            {nombre}
           </NavLink>
           <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}>
             {t.menu.salir}

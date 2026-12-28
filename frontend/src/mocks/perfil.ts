@@ -45,6 +45,22 @@ export const handlersPerfil = [
     return
   }),
 
+  http.put('/api/me/nombre', async ({ request }) => {
+    const usuario = actual()
+    if (!usuario) return sinSesion()
+    const { nombre } = (await request.json()) as { nombre: string | null }
+    const elegido = nombre?.trim()
+    if (elegido !== undefined && (elegido === '' || [...elegido].length > 40)) {
+      return invalido('nombre', 'Tiene que tener de 1 a 40 caracteres.')
+    }
+    usuario.yo = {
+      ...usuario.yo,
+      nombre: elegido ?? usuario.nombreFirefly ?? usuario.yo.usuario,
+      nombre_personalizado: elegido !== undefined,
+    }
+    return HttpResponse.json(usuario.yo)
+  }),
+
   /** Un token con "ajeno" es de otro usuario de la app; con "malo", Firefly no lo acepta. */
   http.put('/api/me/token', async ({ request }) => {
     const usuario = actual()
@@ -59,7 +75,9 @@ export const handlersPerfil = [
       )
     }
     if (token.includes('malo')) return invalido('token', 'Firefly no acepta ese token.')
+    usuario.nombreFirefly = 'persona'
     usuario.yo = { ...usuario.yo, tiene_token: true }
+    if (!usuario.yo.nombre_personalizado) usuario.yo.nombre = usuario.nombreFirefly
     return HttpResponse.json({ usuario_firefly: 'persona@example.com' })
   }),
 ]

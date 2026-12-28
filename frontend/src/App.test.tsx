@@ -24,7 +24,7 @@ describe('sin sesión', () => {
     renderizar()
     await ingresar('usuario1', USUARIOS_MOCK.usuario1!)
     expect(await screen.findByRole('heading', { name: 'Subir extractos' })).toBeVisible()
-    expect(screen.getByText('usuario1')).toBeVisible()
+    expect(screen.getByText('persona')).toBeVisible()
   })
 
   test('con credenciales inválidas muestra el mensaje de la API', async () => {
@@ -90,7 +90,7 @@ describe('con sesión', () => {
     renderizar()
     await userEvent.click(await screen.findByRole('button', { name: 'Salir' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cerrar la sesión')
-    expect(screen.getByText('usuario1')).toBeVisible()
+    expect(screen.getByText('persona')).toBeVisible()
   })
 })
 
