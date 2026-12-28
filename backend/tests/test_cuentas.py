@@ -57,6 +57,9 @@ RUTA = "/api/configuracion/cuentas"
 
 def firefly(req):
     assert req.method == "GET"
+    if req.url.path.endswith("/about/user"):
+        datos = {"id": "1", "attributes": {"email": "persona@example.com"}}
+        return httpx.Response(200, json={"data": datos})
     token = req.headers["Authorization"].removeprefix("Bearer ")
     filas = [
         {"id": i, "attributes": {"name": n, "type": "asset", "currency_code": m, "active": a}}

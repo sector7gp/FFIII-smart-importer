@@ -131,6 +131,8 @@ def test_alta_y_primer_ingreso_completo(admin, cliente):
     perfil = ana.get("/api/me").json()
     assert perfil == {
         "usuario": "ana",
+        "nombre": "ana",
+        "nombre_personalizado": False,
         "admin": False,
         "gestion": "web",
         "debe_cambiar_password": True,

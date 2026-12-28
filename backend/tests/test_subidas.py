@@ -56,6 +56,8 @@ def cliente(raiz, hash_uno, hash_dos, texto_falso):
     )
 
     def sin_firefly(req):
+        if req.url.path.endswith("/about/user"):  # el login lee el email del dueño del token
+            return httpx.Response(503)
         raise AssertionError("las subidas no usan Firefly")
 
     def _cliente(usuario="usuario1", cuentas=CUENTAS):
