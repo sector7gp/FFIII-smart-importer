@@ -1,4 +1,4 @@
-# Contrato de la API — v0.5
+# Contrato de la API — v0.6
 
 Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
 
@@ -11,6 +11,7 @@ Los datos de los ejemplos son ficticios.
 | POST | [`/api/auth/login`](#post-apiauthlogin) | Inicia sesión |
 | POST | [`/api/auth/logout`](#post-apiauthlogout) | Cierra la sesión |
 | GET | [`/api/me`](#get-apime) | Usuario logueado |
+| PUT | [`/api/me/nombre`](#put-apimenombre) | Cambia el nombre que se muestra |
 | PUT | [`/api/me/password`](#put-apimepassword) | Cambia su contraseña |
 | PUT | [`/api/me/token`](#put-apimetoken) | Carga su token de Firefly |
 | GET | [`/api/usuarios`](#get-apiusuarios) | Lista de usuarios (administrador) |
@@ -238,7 +239,10 @@ Un lote se deshace solo por línea de comandos (`ff3imp rollback`); la API no lo
 `200`, con la cookie de sesión:
 
 ```json
-{ "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true }
+{
+  "usuario": "usuario1", "nombre": "persona", "nombre_personalizado": false,
+  "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true
+}
 ```
 
 Los campos están en [`/api/me`](#get-apime).
@@ -265,7 +269,9 @@ La misma forma que devuelve el login.
 
 | Campo | Tipo | Descripción |
 |---|---|---|
-| `usuario` | texto | |
+| `usuario` | texto | El del login. No cambia |
+| `nombre` | texto | Solo para mostrar; ver abajo. Nunca viene vacío |
+| `nombre_personalizado` | booleano | Si la persona eligió `nombre`. `false`: es el valor por defecto |
 | `admin` | booleano | Si puede administrar [usuarios](#usuarios) |
 | `gestion` | texto | `servidor`: su contraseña y su token están en el `.env` y no se cambian por la web. `web`: los cambia desde su perfil |
 | `debe_cambiar_password` | booleano | Entró con una contraseña provisoria |
@@ -274,14 +280,46 @@ La misma forma que devuelve el login.
 `200`:
 
 ```json
-{ "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true }
+{
+  "usuario": "usuario1", "nombre": "persona", "nombre_personalizado": false,
+  "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true
+}
 ```
+
+**`nombre`** es, en este orden:
+
+1. El que eligió la persona con [`PUT /api/me/nombre`](#put-apimenombre).
+2. Lo que va antes de la @ en el email de su usuario de Firefly, hasta 40 caracteres.
+3. `usuario`, si todavía no se conoce el email.
+
+El back guarda el email cuando lo lee: al cargar el token o, si el token está en el servidor, al iniciar sesión. En el login espera a Firefly unos segundos como mucho y solo si todavía no lo conoce; si no responde, entra igual y lo intenta en el próximo. `GET /api/me` nunca consulta Firefly.
 
 **Primer ingreso** de un usuario creado por la web, en este orden:
 
 1. `debe_cambiar_password: true` → solo funcionan `GET /api/me`, `PUT /api/me/password` y el logout. Lo demás responde `403 cambiar_password`.
 2. `tiene_token: false` → lo que necesita Firefly responde `409 falta_token`. Se carga con `PUT /api/me/token`.
 3. Sin cuentas → se agregan en [Configuración de cuentas](#configuración-de-cuentas).
+
+### `PUT /api/me/nombre`
+
+Sea cual sea la `gestion`.
+
+```json
+{ "nombre": "Persona Ejemplo" }
+```
+
+De 1 a 40 caracteres, en una sola línea y sin contar los espacios de los extremos, que se quitan. Se puede repetir entre usuarios: no identifica a nadie. `null` vuelve al valor por defecto; el campo es obligatorio.
+
+`200`, con la misma forma que [`/api/me`](#get-apime):
+
+```json
+{
+  "usuario": "usuario1", "nombre": "Persona Ejemplo", "nombre_personalizado": true,
+  "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true
+}
+```
+
+Errores: `422 validacion`.
 
 ### `PUT /api/me/password`
 
@@ -299,7 +337,7 @@ Errores: `409 definido_en_servidor`, `422 validacion` (también si `actual` no e
 { "token": "token-ficticio" }
 ```
 
-El back lo prueba contra Firefly, solo con lecturas, y lo guarda cifrado. `usuario_firefly` es el email de la cuenta a la que pertenece: mostrarlo, para que la persona confirme que es la suya. `200`:
+El back lo prueba contra Firefly, solo con lecturas, y lo guarda cifrado. `usuario_firefly` es el email de la cuenta a la que pertenece: mostrarlo, para que la persona confirme que es la suya. Puede cambiar el `nombre` por defecto: después hay que volver a pedir `/api/me`. `200`:
 
 ```json
 { "usuario_firefly": "persona@example.com" }
@@ -325,6 +363,7 @@ Solo para el administrador; a los demás les responde `403 no_autorizado`. Quié
 | Campo | Tipo | Descripción |
 |---|---|---|
 | `usuario` | texto | No se puede cambiar |
+| `nombre` | texto \| `null` | El que eligió la persona; `null` si no eligió ninguno. No se completa con el de Firefly, para no mostrarle al administrador parte del email de otros. Mostrarlo junto a `usuario`, no en su lugar |
 | `admin`, `gestion`, `debe_cambiar_password`, `tiene_token` | | Como en [`/api/me`](#get-apime) |
 | `activo` | booleano | Si puede entrar |
 | `creado` | momento \| `null` | `null` si está definido en el servidor |
@@ -338,8 +377,8 @@ Los usuarios no se borran, para conservar su historial: se desactivan.
 ```json
 {
   "usuarios": [
-    { "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true, "activo": true, "creado": null },
-    { "usuario": "usuario2", "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" }
+    { "usuario": "usuario1", "nombre": "Persona Ejemplo", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true, "activo": true, "creado": null },
+    { "usuario": "usuario2", "nombre": null, "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" }
   ]
 }
 ```
@@ -354,7 +393,7 @@ Los usuarios no se borran, para conservar su historial: se desactivan.
 
 ```json
 {
-  "usuario": { "usuario": "usuario2", "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" },
+  "usuario": { "usuario": "usuario2", "nombre": null, "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" },
   "password_provisoria": "provisoria-ficticia"
 }
 ```
@@ -1171,37 +1210,15 @@ Errores: `404 no_encontrado`, `409 estado_invalido` si la subida no está en `li
 
 Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo del JSON; el back lo resuelve en una versión nueva y lo saca de acá.
 
-### Nombre para mostrar
-
-**Pantallas:** el encabezado, Mi perfil y Usuarios. Hoy se ve el usuario de login (`usuario1`), y el dueño pidió poder personalizarlo, con el de Firefly por defecto.
-
-**Pedido:**
-
-- Un campo `nombre` en `/api/me`, en el login y en [Usuario](#usuario). Es solo para mostrar: `usuario` sigue siendo el del login y no cambia.
-- Por defecto, lo que va antes de la @ en el email de Firefly, que no guarda un nombre de persona. Si no hay token o todavía no se conoce el email, el `usuario`.
-- Un endpoint para cambiarlo, sea cual sea la `gestion`. `null` vuelve al valor por defecto.
-- Que `/api/me` no dependa de que Firefly responda, porque se consulta al abrir la app: por ejemplo, guardando el email cuando se lo lee.
-
-`GET /api/me`:
-
-```json
-{
-  "usuario": "usuario1", "nombre": "persona", "nombre_personalizado": false,
-  "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true
-}
-```
-
-`nombre_personalizado` permite ofrecer "Volver al nombre de Firefly" solo cuando corresponde.
-
-`PUT /api/me/nombre`, `200` con la misma forma que `/api/me`; `422 validacion` si está vacío o es demasiado largo (¿40 caracteres?):
-
-```json
-{ "nombre": "Persona Ejemplo" }
-```
-
-**A decidir por el back:** con el valor por defecto, el administrador vería en Usuarios parte del email de Firefly de los demás. Si no corresponde, que en esa lista venga solo el nombre personalizado.
+Ninguno.
 
 ## Changelog
+
+### v0.6 — 2026-12-28
+
+- Nombre para mostrar: `GET /api/me` y el login suman `nombre` y `nombre_personalizado`, y [Usuario](#usuario) suma `nombre`.
+- Endpoint nuevo: `PUT /api/me/nombre`.
+- Ningún campo cambia de nombre ni de tipo.
 
 ### v0.5 — 2026-12-28
 
