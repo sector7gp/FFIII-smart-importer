@@ -63,7 +63,26 @@ test('en Usuarios se ve junto al usuario, solo si lo eligió', async () => {
     within(await screen.findByRole('row', { name: new RegExp(`^${usuario}`) })).getByRole(
       'rowheader',
     )
-  expect(await encabezado('usuario2')).toHaveTextContent('usuario2Otra Persona')
+  expect(await encabezado('usuario2')).toHaveTextContent('usuario2Nombre: Otra Persona')
   // El de usuario1 sale del email: no se muestra.
-  expect(await encabezado('usuario1')).toHaveTextContent('usuario1Administrador')
+  expect(await encabezado('usuario1')).toHaveTextContent(/^usuario1 Administrador$/)
+})
+
+test.each([
+  ['es', 'Administrador', 'Nombre: Administrador'],
+  ['en', 'Administrator', 'Name: Administrator'],
+] as const)('quien se llama "Administrador" no parece serlo, %s', async (idioma, etiqueta, nombre) => {
+  iniciarSesionMock('usuario1')
+  cambiarIdioma(idioma)
+  usuariosMock.usuario2!.yo = {
+    ...usuariosMock.usuario2!.yo,
+    nombre: etiqueta,
+    nombre_personalizado: true,
+  }
+  renderizar('/usuarios')
+  const real = await screen.findByRole('rowheader', { name: `usuario1 ${etiqueta}` })
+  expect(within(real).getByText(etiqueta)).toBeVisible()
+  const comun = screen.getByRole('rowheader', { name: /^usuario2/ })
+  expect(within(comun).getByText(nombre)).toBeVisible()
+  expect(within(comun).queryByText(etiqueta)).not.toBeInTheDocument()
 })

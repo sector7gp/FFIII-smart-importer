@@ -38,3 +38,13 @@
   flex: 1 1 14rem;
   font-family: ui-monospace, monospace;
 }
+
+.insignia {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.5rem;
+  color: var(--acento);
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+}

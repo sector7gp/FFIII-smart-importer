@@ -35,8 +35,14 @@ export function FilaUsuario({ usuario: datos, onProvisoria }: Props) {
     <tr className={activo ? undefined : 'atenuada'}>
       <th scope="row">
         {usuario}
-        {datos.nombre && <small>{datos.nombre}</small>}
-        {datos.admin && <small>{t.usuarios.administrador}</small>}
+        {datos.admin && (
+          <>
+            {' '}
+            <span className={estilos.insignia}>{t.usuarios.administrador}</span>
+          </>
+        )}
+        {/* Con "Nombre:" adelante: la persona puede elegir "Administrador" como nombre. */}
+        {datos.nombre && <small>{t.usuarios.nombre(datos.nombre)}</small>}
       </th>
       <td>
         {activo ? t.usuarios.activo : t.usuarios.desactivado}
