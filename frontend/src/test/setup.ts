@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest'
 import { cambiarIdioma } from '../i18n/idioma'
 import { server } from '../mocks/server'
 import { reiniciarPlanesMock } from '../mocks/plan'
+import { reiniciarCuentasMock } from '../mocks/cuentas'
 import { cerrarSesionMock, reiniciarUsuariosMock } from '../mocks/sesion'
 import { reiniciarSubidasMock } from '../mocks/subidas'
 
@@ -26,6 +27,7 @@ afterEach(() => {
   server.resetHandlers()
   cerrarSesionMock()
   reiniciarUsuariosMock()
+  reiniciarCuentasMock()
   reiniciarSubidasMock()
   reiniciarPlanesMock()
   cambiarIdioma('es')

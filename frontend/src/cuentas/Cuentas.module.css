@@ -1,0 +1,64 @@
+.linea {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.formulario {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 42rem;
+}
+
+.formulario h2,
+.formulario p {
+  margin: 0;
+}
+
+.formulario fieldset {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+
+.formulario small:not([class~='error']) {
+  color: var(--texto-suave);
+}
+
+.campo {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.regla {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.ayuda {
+  display: block;
+}
+
+.agregar {
+  margin-top: 2rem;
+}
+
+.agregar label {
+  display: block;
+  margin-bottom: 0.25rem;
+}

@@ -1,16 +1,25 @@
+import { Link } from 'react-router'
 import { AvisoError } from '../componentes/AvisoError'
 import { textoError } from '../i18n/errores'
 import { useTextos } from '../i18n/idioma'
 import { FilaSubida } from '../subidas/FilaSubida'
-import { useNombreCuenta, useSubidas } from '../subidas/subidas'
+import { useCuentas, useNombreCuenta, useSubidas } from '../subidas/subidas'
 import { ZonaArchivos } from '../subidas/ZonaArchivos'
 
 export function Subir() {
   const t = useTextos()
+  const cuentas = useCuentas()
+  const sinCuentas = cuentas.data?.every(({ formatos }) => formatos.length === 0)
   return (
     <>
       <h1>{t.subir.titulo}</h1>
-      <ZonaArchivos />
+      {sinCuentas ? (
+        <p>
+          {t.subir.sinCuentas} <Link to="/cuentas">{t.subir.irACuentas}</Link>
+        </p>
+      ) : (
+        <ZonaArchivos />
+      )}
       <h2>{t.subir.pendientes}</h2>
       <Pendientes />
     </>

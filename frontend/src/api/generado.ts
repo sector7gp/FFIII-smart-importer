@@ -279,6 +279,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/configuracion/cuentas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ver */
+        get: operations["ver_api_configuracion_cuentas_get"];
+        put?: never;
+        /** Agregar */
+        post: operations["agregar_api_configuracion_cuentas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/configuracion/cuentas/{clave}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Editar */
+        put: operations["editar_api_configuracion_cuentas__clave__put"];
+        post?: never;
+        /** Quitar */
+        delete: operations["quitar_api_configuracion_cuentas__clave__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -318,6 +354,15 @@ export interface components {
             /** Password Provisoria */
             password_provisoria: string;
         };
+        /** Configuracion */
+        Configuracion: {
+            /** Configuradas */
+            configuradas: components["schemas"]["CuentaConfigurada"][];
+            /** Disponibles */
+            disponibles: components["schemas"]["CuentaDisponible"][];
+            /** Formatos */
+            formatos: components["schemas"]["Formato"][];
+        };
         /** ControlSubida */
         ControlSubida: {
             /**
@@ -351,10 +396,98 @@ export interface components {
             /** Contraparte */
             contraparte?: string | null;
         };
+        /** CuentaConfigurada */
+        CuentaConfigurada: {
+            /** Clave */
+            clave: string;
+            /** Ff3 Id */
+            ff3_id: string | null;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Moneda
+             * @enum {string}
+             */
+            moneda: "ARS" | "USD";
+            /** Formatos */
+            formatos: string[];
+            /** Tarjetas */
+            tarjetas: string[];
+            /** Identificadores */
+            identificadores: string[];
+            /** Pagos Desde */
+            pagos_desde: {
+                [key: string]: string;
+            };
+            /** Transferencias */
+            transferencias: components["schemas"]["ReglaTransferencia"][];
+        };
+        /** CuentaDisponible */
+        CuentaDisponible: {
+            /** Ff3 Id */
+            ff3_id: string;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Moneda
+             * @enum {string}
+             */
+            moneda: "ARS" | "USD";
+        };
+        /**
+         * CuentaEditada
+         * @description Van todos los campos: lo que falte no se puede tomar como "sin cambios".
+         */
+        CuentaEditada: {
+            /** Formatos */
+            formatos: string[];
+            /** Tarjetas */
+            tarjetas: string[];
+            /** Identificadores */
+            identificadores: string[];
+            /** Pagos Desde */
+            pagos_desde: {
+                [key: string]: string;
+            };
+            /** Transferencias */
+            transferencias: components["schemas"]["Regla"][];
+        };
         /** CuentaElegida */
         CuentaElegida: {
             /** Cuenta */
             cuenta: string;
+        };
+        /** CuentaNueva */
+        CuentaNueva: {
+            /**
+             * Formatos
+             * @default []
+             */
+            formatos: string[];
+            /**
+             * Tarjetas
+             * @default []
+             */
+            tarjetas: string[];
+            /**
+             * Identificadores
+             * @default []
+             */
+            identificadores: string[];
+            /**
+             * Pagos Desde
+             * @default {}
+             */
+            pagos_desde: {
+                [key: string]: string;
+            };
+            /**
+             * Transferencias
+             * @default []
+             */
+            transferencias: components["schemas"]["Regla"][];
+            /** Ff3 Id */
+            ff3_id: string;
         };
         /** CuentaUsuario */
         CuentaUsuario: {
@@ -419,6 +552,15 @@ export interface components {
             movimiento_id: string;
             /** Mensaje */
             mensaje: string;
+        };
+        /** Formato */
+        Formato: {
+            /** Formato */
+            formato: string;
+            /** Nombre */
+            nombre: string;
+            /** Tarjeta */
+            tarjeta: boolean;
         };
         /** ListaSubidas */
         ListaSubidas: {
@@ -534,6 +676,20 @@ export interface components {
             subida: components["schemas"]["Subida"];
             /** Movimientos */
             movimientos: components["schemas"]["MovimientoPlan"][];
+        };
+        /** Regla */
+        Regla: {
+            /** Match */
+            match: string;
+            /** Cuenta */
+            cuenta: string;
+        };
+        /** ReglaTransferencia */
+        ReglaTransferencia: {
+            /** Match */
+            match: string;
+            /** Cuenta */
+            cuenta: string;
         };
         /** RespuestaError */
         RespuestaError: {
@@ -1963,6 +2119,321 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ConPasswordProvisoria"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    ver_api_configuracion_cuentas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Configuracion"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    agregar_api_configuracion_cuentas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuentaNueva"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuentaConfigurada"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    editar_api_configuracion_cuentas__clave__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clave: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CuentaEditada"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CuentaConfigurada"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    quitar_api_configuracion_cuentas__clave__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clave: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'msw'
+import { handlersCuentas } from './cuentas'
 import { handlersPlan } from './plan'
 import { handlersPerfil } from './perfil'
 import { handlersSesion } from './sesion'
@@ -10,6 +11,7 @@ export const handlers: RequestHandler[] = [
   ...handlersSesion,
   ...handlersPerfil,
   ...handlersUsuarios,
+  ...handlersCuentas,
   ...handlersSubidas,
   ...handlersPlan,
 ]
