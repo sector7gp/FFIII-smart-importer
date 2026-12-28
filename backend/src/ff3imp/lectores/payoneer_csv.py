@@ -20,6 +20,8 @@ _MONTHLY = (
     "credit amount,debit amount,currency,transfer amount,transfer amount currency,status,"
     "running balance,additional description,store name,source,target,reference id"
 )
+# Mes primero en los dos: 12-02-2026 y 12/02/2026 son el 2 de diciembre.
+_FECHAS = {_TRANSACTION: "%m-%d-%Y", _MONTHLY: "%m/%d/%Y"}
 _UTC = {"UTC", "GMT"}
 _IMPORTE = re.compile(r"-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?")
 
@@ -52,7 +54,7 @@ class PayoneerCsv:
                 raise ErrorLectura("El archivo tiene fechas en una zona horaria que no es UTC.")
             movimientos.append(
                 MovimientoCrudo(
-                    fecha=_fecha(fila["transaction date"]),
+                    fecha=_fecha(fila["transaction date"], _FECHAS[encabezado]),
                     descripcion=banco.descripcion(fila["description"]),
                     importe=_neto(fila["credit amount"], fila["debit amount"]),
                     moneda="USD",
@@ -91,10 +93,9 @@ def _neto(credito: str, debito: str) -> Decimal:
     return abs(_importe(credito or "0")) - abs(_importe(debito or "0"))
 
 
-def _fecha(celda: str) -> date:
-    """Mes primero, en UTC: 12-02-2026 es el 2 de diciembre."""
+def _fecha(celda: str, formato: str) -> date:
     try:
-        return datetime.strptime(celda.strip(), "%m-%d-%Y").date()
+        return datetime.strptime(celda.strip(), formato).date()
     except ValueError:
         raise ErrorLectura("El archivo tiene una fecha inválida.") from None
 

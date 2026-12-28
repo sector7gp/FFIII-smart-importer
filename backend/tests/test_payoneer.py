@@ -111,9 +111,9 @@ def mensual(dia, texto, credito, debito, saldo, *, hora="10:00:00", zona="UTC", 
 
 
 FILAS_MENSUAL = [
-    mensual("12-02-2026", "Tienda", "", "1.50", "1249.00"),
-    mensual("12-02-2026", "Tienda", "", "1.50", "1247.50", hora="11:00:00"),
-    mensual("12-03-2026", "Transferencia bancaria", "", '"1,000.00"', "247.50"),
+    mensual("12/02/2026", "Tienda", "", "1.50", "1249.00"),
+    mensual("12/02/2026", "Tienda", "", "1.50", "1247.50", hora="11:00:00"),
+    mensual("12/03/2026", "Transferencia bancaria", "", '"1,000.00"', "247.50"),
 ]
 MENSUAL = ENCABEZADO_MENSUAL + "".join(FILAS_MENSUAL)
 DICIEMBRE = (
@@ -154,7 +154,8 @@ def test_el_signo_del_debito_no_importa(leer):
     ("viejo", "nuevo", "mensaje"),
     [
         ("UTC", "EST", "zona horaria"),
-        ("12-03-2026", "11-03-2026", "más de un mes"),
+        ("12/03/2026", "11/03/2026", "más de un mes"),
+        ("12/03/2026", "12-03-2026", "fecha inválida"),
         (",1.50,", ",,", "sin importe"),
         ("Completed", "Pending", "no tiene movimientos"),
         (",REFERENCIA-3", "", "incompleta"),
@@ -213,7 +214,7 @@ def test_dos_iguales_con_uno_solo_cargado(planear):
     """El que falta es el de texto distinto, aunque venga primero."""
     planear(ENCABEZADO + CARGO, cargar=True)
     filas = [
-        mensual("12-02-2026", "Otra cosa", "", "1.50", "1250.50"),
-        mensual("12-02-2026", "Card charge TIENDA", "", "1.50", "1249.00"),
+        mensual("12/02/2026", "Otra cosa", "", "1.50", "1250.50"),
+        mensual("12/02/2026", "Card charge TIENDA", "", "1.50", "1249.00"),
     ]
     assert planear(ENCABEZADO_MENSUAL + "".join(filas)) == ["nuevo", "duplicado"]
