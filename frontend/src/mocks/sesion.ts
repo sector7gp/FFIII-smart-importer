@@ -12,12 +12,16 @@ export const USUARIOS_MOCK: Record<string, string> = {
 export interface UsuarioMock {
   yo: Yo
   password: string
+  activo: boolean
+  creado: string | null
 }
 
 /** usuario1 se define en el servidor; usuario2 y usuario3, en la web. usuario3 nunca entró. */
 function crearUsuarios(): Record<string, UsuarioMock> {
   const crear = (usuario: string, cambios: Partial<Yo>): UsuarioMock => ({
     password: USUARIOS_MOCK[usuario]!,
+    activo: true,
+    creado: cambios.gestion === 'servidor' ? null : '2026-12-28T10:15:00-03:00',
     yo: {
       usuario,
       admin: false,
@@ -67,7 +71,7 @@ export const handlersSesion = [
   http.post('/api/auth/login', async ({ request }) => {
     const { usuario, password } = (await request.json()) as { usuario: string; password: string }
     const encontrado = Object.hasOwn(usuariosMock, usuario) ? usuariosMock[usuario] : undefined
-    if (encontrado?.password !== password) {
+    if (!encontrado?.activo || encontrado.password !== password) {
       return errorApi(401, 'credenciales_invalidas', 'Usuario o contraseña incorrectos.')
     }
     iniciarSesionMock(usuario)

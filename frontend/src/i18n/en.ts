@@ -31,6 +31,7 @@ export const en: Textos = {
     principal: 'Main',
     subir: 'Upload',
     historial: 'History',
+    usuarios: 'Users',
     salir: 'Log out',
     perfil: (usuario) => `My profile (${usuario})`,
     errorSalir: (motivo) => `Could not log out: ${motivo}`,
@@ -85,6 +86,36 @@ export const en: Textos = {
     noEsMio: 'No, use another one',
     reemplazarToken: (email) =>
       `The token of ${email} was saved. Replace it with yours before continuing, or your transactions will be imported into that user.`,
+  },
+  usuarios: {
+    titulo: 'Users',
+    nuevo: 'New user',
+    requisitos: '3 to 30 lowercase letters without accents, numbers or underscores.',
+    crear: 'Create user',
+    usuario: 'User',
+    estado: 'Status',
+    creado: 'Created',
+    administrador: 'Administrator',
+    activo: 'Active',
+    desactivado: 'Deactivated',
+    sinEntrar: 'Has not changed the temporary password yet.',
+    sinToken: 'Has not added a Firefly token yet.',
+    enServidor: 'Managed on the server',
+    desactivar: 'Deactivate',
+    activar: 'Activate',
+    resetear: 'Reset password',
+    accionDe: (accion, usuario) => `${accion}: ${usuario}`,
+    confirmarDesactivar: (usuario) =>
+      `Deactivate ${usuario}? They will not be able to log in and their sessions will be closed. Their history is kept. Their token stays saved: to revoke it, delete it in Firefly.`,
+    confirmarResetear: (usuario) =>
+      `Reset the password of ${usuario}? The current one stops working and their sessions are closed.`,
+    provisoriaDe: (usuario) => `Temporary password for ${usuario}`,
+    provisoriaAviso:
+      'Copy it now: it is not shown again. After logging in, they have to change it to one of their own.',
+    copiar: 'Copy',
+    copiada: 'Copied.',
+    copiarAMano: 'It is selected: copy it with Ctrl+C or Cmd+C.',
+    listo: 'Done, hide it',
   },
   noEncontrada: { titulo: 'Page not found', volver: 'Go to Upload' },
   subir: {
@@ -258,6 +289,7 @@ export const en: Textos = {
   camposApi: {
     actual: 'The current password is not correct.',
     token: 'Firefly does not accept that token.',
+    usuario: 'Use 3 to 30 lowercase letters without accents, numbers or underscores.',
   },
   motivosRechazo: {
     formato_desconocido: 'Unrecognized format.',
