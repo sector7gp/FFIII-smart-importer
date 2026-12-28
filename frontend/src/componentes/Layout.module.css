@@ -40,6 +40,10 @@
   margin-left: auto;
 }
 
+.perfil {
+  color: var(--texto);
+}
+
 .contenido {
   width: 100%;
   max-width: 80rem;

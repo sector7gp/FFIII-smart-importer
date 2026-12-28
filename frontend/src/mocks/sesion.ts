@@ -1,10 +1,44 @@
 import { http, HttpResponse } from 'msw'
+import type { Yo } from '../api/esquema'
 import { errorApi } from './error'
 
 // Usuarios ficticios, solo para los mocks.
 export const USUARIOS_MOCK: Record<string, string> = {
   usuario1: 'prueba1',
   usuario2: 'prueba2',
+  usuario3: 'provisoria-ficticia',
+}
+
+export interface UsuarioMock {
+  yo: Yo
+  password: string
+}
+
+/** usuario1 se define en el servidor; usuario2 y usuario3, en la web. usuario3 nunca entró. */
+function crearUsuarios(): Record<string, UsuarioMock> {
+  const crear = (usuario: string, cambios: Partial<Yo>): UsuarioMock => ({
+    password: USUARIOS_MOCK[usuario]!,
+    yo: {
+      usuario,
+      admin: false,
+      gestion: 'web',
+      debe_cambiar_password: false,
+      tiene_token: true,
+      ...cambios,
+    },
+  })
+  return {
+    usuario1: crear('usuario1', { admin: true, gestion: 'servidor' }),
+    usuario2: crear('usuario2', {}),
+    usuario3: crear('usuario3', { debe_cambiar_password: true, tiene_token: false }),
+  }
+}
+
+// En memoria: al recargar la página vuelve al estado inicial.
+export let usuariosMock = crearUsuarios()
+
+export function reiniciarUsuariosMock() {
+  usuariosMock = crearUsuarios()
 }
 
 // Cookie propia de los mocks: así la sesión sobrevive a una recarga en `npm run dev`.
@@ -32,11 +66,12 @@ export function sinSesion() {
 export const handlersSesion = [
   http.post('/api/auth/login', async ({ request }) => {
     const { usuario, password } = (await request.json()) as { usuario: string; password: string }
-    if (!Object.hasOwn(USUARIOS_MOCK, usuario) || USUARIOS_MOCK[usuario] !== password) {
+    const encontrado = Object.hasOwn(usuariosMock, usuario) ? usuariosMock[usuario] : undefined
+    if (encontrado?.password !== password) {
       return errorApi(401, 'credenciales_invalidas', 'Usuario o contraseña incorrectos.')
     }
     iniciarSesionMock(usuario)
-    return HttpResponse.json({ usuario })
+    return HttpResponse.json(encontrado.yo)
   }),
   http.post('/api/auth/logout', () => {
     cerrarSesionMock()
@@ -44,8 +79,6 @@ export const handlersSesion = [
   }),
   http.get('/api/me', () => {
     const usuario = usuarioMock()
-    return usuario === undefined
-      ? sinSesion()
-      : HttpResponse.json({ usuario })
+    return usuario === undefined ? sinSesion() : HttpResponse.json(usuariosMock[usuario]!.yo)
   }),
 ]

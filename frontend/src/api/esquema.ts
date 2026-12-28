@@ -1,7 +1,10 @@
 // Nombres cortos para los tipos de `generado.ts` (`npm run api:tipos`).
-import type { components, paths } from './generado'
+import type { components, paths as Generados } from './generado'
+import type { PathsV05 } from './v05'
 
-export type { paths }
+export type { Yo } from './v05'
+
+export type paths = Generados & PathsV05
 
 type Esquemas = components['schemas']
 

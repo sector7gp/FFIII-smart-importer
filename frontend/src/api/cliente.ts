@@ -11,12 +11,15 @@ export class ErrorApi extends Error {
   /** `codigo` de la API o, si no lo mandó ella, uno propio del front. */
   readonly codigo: string
   readonly status: number | null
+  /** En `validacion`, qué campos están mal. */
+  readonly campos: string[]
 
-  constructor(codigo: string, mensaje = codigo, status: number | null = null) {
+  constructor(codigo: string, mensaje = codigo, status: number | null = null, campos: string[] = []) {
     super(mensaje)
     this.name = 'ErrorApi'
     this.codigo = codigo
     this.status = status
+    this.campos = campos
   }
 }
 
@@ -38,14 +41,23 @@ export async function resolver<T>(
   if (!response.ok) {
     // Un proxy caído, por ejemplo, responde sin el cuerpo de error de la API.
     const deApi = (error as Partial<CuerpoError> | undefined)?.error
-    throw new ErrorApi(deApi?.codigo ?? 'http', mensajeDe(deApi), response.status)
+    throw new ErrorApi(
+      deApi?.codigo ?? 'http',
+      mensajeDe(deApi),
+      response.status,
+      Object.keys(camposDe(deApi)),
+    )
   }
   return data as T
 }
 
+function camposDe(error: Partial<CuerpoError['error']> | undefined): object {
+  const campos = error?.codigo === 'validacion' ? error.detalle?.campos : undefined
+  return typeof campos === 'object' && campos !== null ? campos : {}
+}
+
 /** En los datos inválidos, el motivo concreto está en `detalle.campos`. */
 function mensajeDe(error: Partial<CuerpoError['error']> | undefined): string | undefined {
-  const campos = error?.codigo === 'validacion' ? error.detalle?.campos : undefined
-  const motivos = Object.values(campos ?? {}).filter((motivo) => typeof motivo === 'string')
+  const motivos = Object.values(camposDe(error)).filter((motivo) => typeof motivo === 'string')
   return motivos.length > 0 ? motivos.join(' ') : error?.mensaje
 }

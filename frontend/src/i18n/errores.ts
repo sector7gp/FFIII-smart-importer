@@ -14,6 +14,11 @@ export function textoError(t: Textos, error: Error): string {
       return t.errores.limiteArchivos
     case 'http':
       return t.errores.http(error.status ?? 0)
+    case 'validacion': {
+      const motivos = error.campos.map((campo) => t.camposApi[campo])
+      if (motivos.length > 0 && motivos.every(Boolean)) return motivos.join(' ')
+      return t.erroresApi.validacion ?? error.message
+    }
     default:
       return t.erroresApi[error.codigo] ?? error.message
   }

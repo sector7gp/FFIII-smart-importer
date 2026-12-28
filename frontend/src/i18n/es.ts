@@ -8,6 +8,8 @@ export const es = {
     idioma: 'Idioma',
     periodo: (desde: string, hasta: string) => `${desde} al ${hasta}`,
     elegirCuenta: 'Elegir cuenta…',
+    sinHttps:
+      'Esta página no usa HTTPS: las contraseñas y los tokens viajan sin cifrar. Usala solo en una red de confianza.',
   },
   columnas: {
     acciones: 'Acciones',
@@ -31,6 +33,7 @@ export const es = {
     subir: 'Subir',
     historial: 'Historial',
     salir: 'Salir',
+    perfil: (usuario: string) => `Mi perfil (${usuario})`,
     errorSalir: (motivo: string) => `No se pudo cerrar la sesión: ${motivo}`,
   },
   login: {
@@ -43,6 +46,47 @@ export const es = {
     aviso: (usuario: string) =>
       `Ahora la sesión es de ${usuario}: se inició en otra pestaña de este navegador.`,
     seguir: (usuario: string) => `Seguir como ${usuario}`,
+  },
+  ingreso: {
+    password: {
+      titulo: 'Elegí tu contraseña',
+      motivo: 'Entraste con una contraseña provisoria. Cambiala por una tuya para seguir.',
+    },
+    token: {
+      titulo: 'Conectá tu Firefly',
+      motivo: 'Tus movimientos se cargan en el usuario de Firefly al que pertenece el token.',
+    },
+  },
+  perfil: {
+    titulo: 'Mi perfil',
+    enServidor:
+      'Tu contraseña y tu token de Firefly están definidos en el servidor: no se cambian desde la web.',
+    password: 'Contraseña',
+    actual: 'Contraseña actual',
+    nueva: 'Contraseña nueva',
+    repetida: 'Repetir la contraseña nueva',
+    requisitos: '12 caracteres o más. Una frase larga sirve.',
+    problemas: {
+      corta: 'La contraseña nueva tiene que tener 12 caracteres o más.',
+      larga: 'La contraseña nueva es demasiado larga: son hasta 72 letras, o menos con acentos.',
+      igual: 'La contraseña nueva tiene que ser distinta de la actual.',
+      distintas: 'Las dos contraseñas nuevas no coinciden.',
+    },
+    cambiarPassword: 'Cambiar contraseña',
+    passwordCambiada: 'Contraseña cambiada. Se cerraron tus sesiones en otros navegadores.',
+    token: 'Token de Firefly',
+    tokenCargado: 'Ya hay un token cargado. Si guardás otro, lo reemplaza.',
+    dondeToken: 'Se crea en Firefly, entrando con tu usuario:',
+    cuidarToken:
+      'Firefly lo muestra una sola vez. Da acceso completo a tus datos: no se lo pases a nadie.',
+    guardarToken: 'Guardar token',
+    probandoToken: 'Probando el token…',
+    tokenDe: 'El token es del usuario de Firefly',
+    esTuyo: '¿Es el tuyo?',
+    esMio: 'Sí, es el mío',
+    noEsMio: 'No, cargar otro',
+    reemplazarToken: (email: string) =>
+      `El token de ${email} quedó guardado. Reemplazalo por el tuyo antes de seguir: si no, tus movimientos se cargan en ese usuario.`,
   },
   noEncontrada: { titulo: 'Página no encontrada', volver: 'Ir a Subir' },
   subir: {
@@ -206,6 +250,8 @@ export const es = {
   },
   // Por `codigo` de docs/api.md. En español se muestra el mensaje de la API, que es más preciso.
   erroresApi: {} as Record<string, string>,
+  /** Por campo de `validacion`: solo los que tienen un único motivo posible. */
+  camposApi: {} as Record<string, string>,
   motivosRechazo: {} as Record<string, string>,
 }
 

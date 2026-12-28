@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router'
+import type { Yo } from './api/esquema'
 import { AvisoError } from './componentes/AvisoError'
 import { Layout } from './componentes/Layout'
 import { textoError } from './i18n/errores'
@@ -7,8 +8,11 @@ import { useTextos } from './i18n/idioma'
 import { Historial } from './paginas/Historial'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
+import { Perfil } from './paginas/Perfil'
+import { PrimerIngreso } from './paginas/PrimerIngreso'
 import { Revisar } from './paginas/Revisar'
 import { Subir } from './paginas/Subir'
+import type { TokenPorConfirmar } from './perfil/TokenFirefly'
 import { useSesion } from './sesion/sesion'
 
 export function App() {
@@ -17,7 +21,7 @@ export function App() {
   const sesion = useSesion()
   // Quién usa esta pestaña. Se olvida al ingresar desde acá, no al cerrarse la sesión.
   const [usuario, setUsuario] = useState<string | null>(null)
-  if (usuario === null && sesion.data) setUsuario(sesion.data)
+  if (usuario === null && sesion.data) setUsuario(sesion.data.usuario)
 
   if (sesion.data === undefined) {
     return (
@@ -43,7 +47,7 @@ export function App() {
     )
   }
 
-  const actual = sesion.data
+  const actual = sesion.data.usuario
 
   // Entró el otro usuario desde otra pestaña: lo que se suba desde acá sería suyo.
   if (usuario !== null && usuario !== actual) {
@@ -64,14 +68,27 @@ export function App() {
     )
   }
 
+  return <ConSesion key={actual} yo={sesion.data} />
+}
+
+function ConSesion({ yo }: { yo: Yo }) {
+  const [porConfirmar, setPorConfirmar] = useState<TokenPorConfirmar | null>(null)
+
+  // El token de un usuario del servidor no se carga por la web: no tiene sentido pedírselo.
+  const faltaToken = !yo.tiene_token && yo.gestion === 'web'
+  if (yo.debe_cambiar_password || faltaToken || porConfirmar !== null) {
+    return <PrimerIngreso yo={yo} porConfirmar={porConfirmar} onCambio={setPorConfirmar} />
+  }
+
   return (
     <Routes>
-      <Route element={<Layout usuario={actual} />}>
+      <Route element={<Layout usuario={yo.usuario} />}>
         <Route index element={<Navigate to="/subir" replace />} />
         <Route path="login" element={<Navigate to="/subir" replace />} />
         <Route path="subir" element={<Subir />} />
         <Route path="revisar/:id" element={<Revisar />} />
         <Route path="historial" element={<Historial />} />
+        <Route path="perfil" element={<Perfil yo={yo} />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>
     </Routes>

@@ -9,21 +9,30 @@ import {
 } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { api, ErrorApi, esSinSesion, resolver } from '../api/cliente'
+import type { Yo } from '../api/esquema'
 
 const sesionQuery = queryOptions({
   queryKey: ['me'],
   // `null` = sin sesión.
-  queryFn: async ({ client }): Promise<string | null> => {
-    const usuario = await leerUsuario()
+  queryFn: async ({ client }): Promise<Yo | null> => {
+    const yo = await leerYo()
     // La cookie es una sola por navegador: el usuario pudo cambiar desde otra pestaña.
-    if (client.getQueryData(['me']) !== usuario) olvidarDatos(client)
-    return usuario
+    if (client.getQueryData<Yo | null>(['me'])?.usuario !== yo?.usuario) olvidarDatos(client)
+    return yo
   },
 })
 
-async function leerUsuario(): Promise<string | null> {
+// TODO contrato: el back anterior a la v0.5 manda solo el usuario, y todo se definía en el servidor.
+const ANTES_DE_V05 = {
+  admin: false,
+  gestion: 'servidor',
+  debe_cambiar_password: false,
+  tiene_token: true,
+} as const
+
+async function leerYo(): Promise<Yo | null> {
   try {
-    return (await resolver(api.GET('/api/me'))).usuario
+    return { ...ANTES_DE_V05, ...(await resolver(api.GET('/api/me'))) }
   } catch (error) {
     if (esSinSesion(error)) return null
     throw error
@@ -44,6 +53,13 @@ function olvidarDatos(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== 'me' })
 }
 
+/** Anota lo que cambió la persona en su perfil y descarta lo leído hasta ahora. */
+export function actualizarSesion(queryClient: QueryClient, cambio: Partial<Yo>) {
+  queryClient.setQueryData(sesionQuery.queryKey, (yo) => yo && { ...yo, ...cambio })
+  olvidarDatos(queryClient)
+  avisarOtrasPestanas()
+}
+
 /** Pasa a "sin sesión": la app muestra el login. */
 async function cerrar(queryClient: QueryClient) {
   await queryClient.cancelQueries()
@@ -55,6 +71,13 @@ export function crearQueryClient(): QueryClient {
   // La sesión vence: cualquier llamada puede responder que ya no la hay.
   const onError = (error: Error) => {
     if (esSinSesion(error)) void cerrar(queryClient)
+    // Falta un paso del primer ingreso: /api/me dice cuál.
+    else if (
+      error instanceof ErrorApi &&
+      ['cambiar_password', 'falta_token'].includes(error.codigo)
+    ) {
+      void queryClient.invalidateQueries({ queryKey: sesionQuery.queryKey })
+    }
   }
   const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
@@ -81,8 +104,8 @@ export function useLogin() {
     mutationFn: async (credenciales: { usuario: string; password: string }) => {
       await resolver(api.POST('/api/auth/login', { body: credenciales }))
       avisarOtrasPestanas()
-      const usuario = await queryClient.fetchQuery(sesionQuery)
-      if (usuario === null) throw new ErrorApi('login_sin_sesion')
+      const yo = await queryClient.fetchQuery(sesionQuery)
+      if (yo === null) throw new ErrorApi('login_sin_sesion')
     },
     // No conservar la contraseña en la caché de mutaciones.
     gcTime: 0,
