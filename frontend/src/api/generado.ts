@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/nombre": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cambiar Nombre */
+        put: operations["cambiar_nombre_api_me_nombre_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/password": {
         parameters: {
             query?: never;
@@ -329,6 +346,11 @@ export interface components {
             /** Archivos */
             archivos: string[];
         };
+        /** CambioNombre */
+        CambioNombre: {
+            /** Nombre */
+            nombre: string | null;
+        };
         /** CambioPassword */
         CambioPassword: {
             /** Actual */
@@ -515,7 +537,10 @@ export interface components {
             /** Password */
             password: string;
         };
-        /** DatosUsuario */
+        /**
+         * DatosUsuario
+         * @description Como lo ve el administrador.
+         */
         DatosUsuario: {
             /** Usuario */
             usuario: string;
@@ -530,6 +555,8 @@ export interface components {
             debe_cambiar_password: boolean;
             /** Tiene Token */
             tiene_token: boolean;
+            /** Nombre */
+            nombre: string | null;
             /** Activo */
             activo: boolean;
             /** Creado */
@@ -642,7 +669,10 @@ export interface components {
             /** Cargado */
             cargado: boolean;
         };
-        /** Perfil */
+        /**
+         * Perfil
+         * @description Como se ve a sí mismo el usuario logueado.
+         */
         Perfil: {
             /** Usuario */
             usuario: string;
@@ -657,6 +687,10 @@ export interface components {
             debe_cambiar_password: boolean;
             /** Tiene Token */
             tiene_token: boolean;
+            /** Nombre */
+            nombre: string;
+            /** Nombre Personalizado */
+            nombre_personalizado: boolean;
         };
         /** PeriodoSubida */
         PeriodoSubida: {
@@ -948,6 +982,66 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Perfil"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RespuestaError"];
+                };
+            };
+        };
+    };
+    cambiar_nombre_api_me_nombre_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambioNombre"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

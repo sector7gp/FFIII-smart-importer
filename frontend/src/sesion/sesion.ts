@@ -24,9 +24,7 @@ const sesionQuery = queryOptions({
 
 async function leerYo(): Promise<Yo | null> {
   try {
-    // TODO contrato: el back anterior a la v0.6 no manda el nombre.
-    const yo = await resolver(api.GET('/api/me'))
-    return { nombre: yo.usuario, nombre_personalizado: false, ...yo }
+    return await resolver(api.GET('/api/me'))
   } catch (error) {
     if (esSinSesion(error)) return null
     throw error

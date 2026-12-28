@@ -1,10 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
 import { expect, test } from 'vitest'
-import type { Yo } from '../api/esquema'
 import { cambiarIdioma } from '../i18n/idioma'
-import { server } from '../mocks/server'
 import { iniciarSesionMock, usuariosMock } from '../mocks/sesion'
 import { renderizar } from '../test/renderizar'
 
@@ -69,14 +66,4 @@ test('en Usuarios se ve junto al usuario, solo si lo eligió', async () => {
   expect(await encabezado('usuario2')).toHaveTextContent('usuario2Otra Persona')
   // El de usuario1 sale del email: no se muestra.
   expect(await encabezado('usuario1')).toHaveTextContent('usuario1Administrador')
-})
-
-test('con el back anterior a la v0.6 se ve el usuario', async () => {
-  iniciarSesionMock('usuario1')
-  const anterior: Partial<Yo> = { ...usuariosMock.usuario1!.yo }
-  delete anterior.nombre
-  delete anterior.nombre_personalizado
-  server.use(http.get('/api/me', () => HttpResponse.json(anterior)))
-  renderizar()
-  expect(await screen.findByRole('link', { name: 'Mi perfil (usuario1)' })).toBeVisible()
 })
