@@ -52,6 +52,11 @@ export function actualizarSesion(queryClient: QueryClient, cambio: Partial<Yo>) 
   avisarOtrasPestanas()
 }
 
+/** Vuelve a pedir quién es, por si el servidor cambió algo más. */
+export function releerSesion(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: sesionQuery.queryKey })
+}
+
 /** Pasa a "sin sesión": la app muestra el login. */
 async function cerrar(queryClient: QueryClient) {
   await queryClient.cancelQueries()

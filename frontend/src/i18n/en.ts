@@ -59,6 +59,12 @@ export const en: Textos = {
   },
   perfil: {
     titulo: 'My profile',
+    nombre: 'Display name',
+    ayudaNombre: 'Up to 40 characters. You still log in with your username.',
+    guardarNombre: 'Save name',
+    nombrePorDefecto: 'Go back to the default name',
+    nombreGuardado: 'Name saved.',
+    acceso: 'Password and token',
     enServidor:
       'Your password and your Firefly token are set on the server: they cannot be changed here.',
     password: 'Password',
@@ -356,6 +362,7 @@ export const en: Textos = {
   camposApi: {
     actual: 'The current password is not correct.',
     token: 'Firefly does not accept that token.',
+    nombre: 'Use 1 to 40 characters.',
     ff3_id: 'Choose one of the available accounts.',
     formatos: 'One of the file formats does not exist.',
     tarjetas: 'Enter the last 4 digits of each card.',

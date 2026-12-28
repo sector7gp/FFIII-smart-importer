@@ -35,6 +35,7 @@ export function FilaUsuario({ usuario: datos, onProvisoria }: Props) {
     <tr className={activo ? undefined : 'atenuada'}>
       <th scope="row">
         {usuario}
+        {datos.nombre && <small>{datos.nombre}</small>}
         {datos.admin && <small>{t.usuarios.administrador}</small>}
       </th>
       <td>

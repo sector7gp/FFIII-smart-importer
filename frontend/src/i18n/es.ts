@@ -61,6 +61,12 @@ export const es = {
   },
   perfil: {
     titulo: 'Mi perfil',
+    nombre: 'Nombre para mostrar',
+    ayudaNombre: 'Hasta 40 caracteres. Para entrar seguís usando tu usuario.',
+    guardarNombre: 'Guardar nombre',
+    nombrePorDefecto: 'Volver al nombre por defecto',
+    nombreGuardado: 'Nombre guardado.',
+    acceso: 'Contraseña y token',
     enServidor:
       'Tu contraseña y tu token de Firefly están definidos en el servidor: no se cambian desde la web.',
     password: 'Contraseña',

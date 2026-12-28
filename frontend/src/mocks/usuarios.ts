@@ -5,7 +5,10 @@ import { sinSesion, usuarioMock, usuariosMock, type UsuarioMock } from './sesion
 
 const PROVISORIA = 'provisoria-ficticia'
 
-const datos = ({ yo, activo, creado }: UsuarioMock): Usuario => ({ ...yo, activo, creado })
+function datos({ yo, activo, creado }: UsuarioMock): Usuario {
+  const { nombre, nombre_personalizado, ...resto } = yo
+  return { ...resto, nombre: nombre_personalizado ? nombre : null, activo, creado }
+}
 
 /** La respuesta de error si quien llama no es el administrador. */
 function sinPermiso() {
@@ -50,8 +53,11 @@ export const handlersUsuarios = [
       password: PROVISORIA,
       activo: true,
       creado: '2026-12-28T11:30:00-03:00',
+      nombreFirefly: null,
       yo: {
         usuario,
+        nombre: usuario,
+        nombre_personalizado: false,
         admin: false,
         gestion: 'web',
         debe_cambiar_password: true,
