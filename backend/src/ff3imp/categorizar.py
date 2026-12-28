@@ -1,4 +1,4 @@
-"""Categorías (PLAN.md §9): reglas y después lo confirmado por el usuario. Falta Haiku."""
+"""Categorías (PLAN.md §9): reglas, después lo recordado y por último Haiku."""
 
 from collections.abc import Collection, Mapping, Sequence
 from typing import Literal
@@ -19,9 +19,14 @@ def validar_reglas(reglas: Sequence[Regla], categorias: Collection[str]) -> None
 
 
 def categorizar(
-    m: Movimiento, reglas: Sequence[Regla], confirmadas: Mapping[str, str]
+    m: Movimiento,
+    reglas: Sequence[Regla],
+    recordadas: Mapping[str, str],
+    de_haiku: Mapping[str, str] | None = None,
 ) -> tuple[Movimiento, Origen | None]:
-    """Gana la primera regla que coincide; si no hay, lo que el usuario confirmó del comercio.
+    """Gana la primera regla que coincide; si no hay, lo recordado del comercio.
+
+    `de_haiku`: lo que Haiku contestó recién, también por comercio.
 
     Las transferencias y el ajuste no llevan categoría.
     """
@@ -30,6 +35,9 @@ def categorizar(
     for regla in reglas:
         if regla.coincide(m.descripcion):
             return m.model_copy(update={"categoria": regla.categoria}), "regla"
-    if categoria := confirmadas.get(comercio(m.descripcion)):
+    nombre = comercio(m.descripcion)
+    if categoria := recordadas.get(nombre):
         return m.model_copy(update={"categoria": categoria}), "cache"
+    if categoria := (de_haiku or {}).get(nombre):
+        return m.model_copy(update={"categoria": categoria}), "haiku"
     return m.model_copy(update={"flags": [*m.flags, SIN_CATEGORIA]}), None

@@ -79,6 +79,19 @@ def proponer(
     )
 
 
+def por_comercio(historial: Sequence[Categorizada], coincidencia: float = 0.8) -> dict[str, str]:
+    """La categoría de cada comercio del historial, si tiene una predominante."""
+    grupos: defaultdict[str, Counter[str]] = defaultdict(Counter)
+    for h in historial:
+        grupos[comercio(h.descripcion)][h.categoria] += 1
+    categorias = {}
+    for nombre, conteo in grupos.items():
+        categoria, veces = conteo.most_common(1)[0]
+        if _reconocible(nombre) and veces / conteo.total() >= coincidencia:
+            categorias[nombre] = categoria
+    return categorias
+
+
 def a_yaml(propuesta: Propuesta, usuario: str) -> str:
     """Texto listo para revisar y copiar a reglas.yaml."""
     lineas = [
@@ -122,9 +135,13 @@ def _sin_codigo(palabra: str) -> str:
     return max(nombres, key=len, default="")
 
 
+def _reconocible(nombre: str) -> bool:
+    return sum(c.isalpha() for c in nombre) >= _LETRAS_MINIMAS
+
+
 def _regex(nombre: str, descripciones: Sequence[str]) -> str | None:
     """La expresión más estricta que alcanza a todas las descripciones del comercio."""
-    if sum(c.isalpha() for c in nombre) < _LETRAS_MINIMAS:
+    if not _reconocible(nombre):
         return None
     # re.escape también escapa los espacios, que acá no hace falta.
     palabras = [re.escape(p) for p in nombre.split()]

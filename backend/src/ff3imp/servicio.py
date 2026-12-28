@@ -5,6 +5,7 @@ import logging
 import secrets
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -15,10 +16,11 @@ from pydantic import BaseModel
 
 from ff3imp import lectores
 from ff3imp.bd import ErrorRegistro
-from ff3imp.bootstrap import Propuesta, proponer
-from ff3imp.cache import CacheCategorias
+from ff3imp.bootstrap import Propuesta, comercio, por_comercio, proponer
+from ff3imp.cache import CacheCategorias, Recordada
 from ff3imp.carga import ETIQUETA, etiqueta_de, transaccion
-from ff3imp.categorizar import categorizar, validar_reglas
+from ff3imp.categorizar import SIN_CATEGORIA, categorizar, validar_reglas
+from ff3imp.clasificador_llm import Clasificador, ErrorClasificador
 from ff3imp.config import Config, ErrorConfig, Usuario
 from ff3imp.deteccion import AsignadaPor, compatibles, contradice, detectar
 from ff3imp.ff3 import (
@@ -151,9 +153,17 @@ def proponer_reglas(
     minimo: int = 2,
     transporte: httpx.BaseTransport | None = None,
 ) -> Propuesta:
-    """Propone reglas a partir de lo ya categorizado en Firefly. No escribe nada."""
+    """Propone reglas a partir de lo ya categorizado en Firefly, y recuerda cada comercio.
+
+    No escribe nada en Firefly.
+    """
     with _cliente(config, usuario, transporte) as ff3:
         historial = ff3.categorizadas(desde, hasta)
+    recordadas = {
+        nombre: Recordada(categoria=categoria, origen="bootstrap")
+        for nombre, categoria in por_comercio(historial).items()
+    }
+    _cache(config).guardar(usuario, recordadas, _ahora())
     return proponer(historial, config.reglas.get(usuario, []), minimo)
 
 
@@ -164,40 +174,98 @@ def preparar_plan(
     *,
     cuenta: str | None = None,
     anio: int | None = None,
+    recategorizar: bool = False,
     transporte: httpx.BaseTransport | None = None,
 ) -> Plan:
-    """Lee el archivo y lo compara con Firefly. No escribe nada."""
+    """Lee el archivo y lo compara con Firefly. No escribe nada en Firefly.
+
+    `recategorizar`: vuelve a consultar a Haiku lo que antes no pudo resolver.
+    """
     with _cliente(config, usuario, transporte) as ff3:
         datos = config.usuarios[usuario]
         lote = leer_archivo(archivo, anio)
         clave = _elegir_cuenta(datos, lote, cuenta)
-        plan = _comparar(config, usuario, clave, lote, ff3)
+        plan = _comparar(config, usuario, clave, lote, ff3, recategorizar)
     if lote.es_tarjeta:  # en una cuenta, el plan sirve para ver cuáles son
         verificar_contrapartes(plan)
     return plan
 
 
 def _comparar(
-    config: Config, usuario: str, clave: str, lote: LotePorFuente, ff3: ClienteFF3
+    config: Config,
+    usuario: str,
+    clave: str,
+    lote: LotePorFuente,
+    ff3: ClienteFF3,
+    recategorizar: bool = False,
 ) -> Plan:
     """El plan de un lote ya leído: qué está en Firefly y con qué categoría iría lo demás."""
-    reglas = config.reglas.get(usuario, [])
-    confirmadas = _cache(config).confirmadas(usuario)
-    if reglas or confirmadas:
-        categorias = {c.nombre for c in ff3.categorias()}
-        validar_reglas(reglas, categorias)
-        # Una categoría recordada que después se borró de Firefly no se usa.
-        confirmadas = {k: c for k, c in confirmadas.items() if c in categorias}
+    categorias = [c.nombre for c in ff3.categorias()]
+    validar_reglas(config.reglas.get(usuario, []), categorias)
     existentes, ids = _en_firefly(config, usuario, clave, lote, ff3)
     plan = armar_plan(lote, usuario, clave, config.usuarios[usuario], existentes, ids)
     if movidas := _movidas(config, usuario, plan.nuevos, ff3):
         ids |= movidas
         plan = armar_plan(lote, usuario, clave, config.usuarios[usuario], existentes, ids)
+    return _con_categorias(config, usuario, plan, categorias, recategorizar)
+
+
+def _con_categorias(
+    config: Config, usuario: str, plan: Plan, categorias: list[str], recategorizar: bool
+) -> Plan:
+    reglas = config.reglas.get(usuario, [])
+    cache = _cache(config).todas(usuario)
+    # Una categoría recordada que después se borró de Firefly no se usa.
+    recordadas = {k: r.aplicable for k, r in cache.items() if r.aplicable in categorias}
+
+    # Lo que ya está en Firefly no se consulta: no se va a cargar.
+    por_preguntar: dict[str, Decimal] = {}
+    for m in plan.nuevos:
+        nombre = comercio(m.descripcion)
+        if not nombre or SIN_CATEGORIA not in categorizar(m, reglas, recordadas)[0].flags:
+            continue
+        previa = cache.get(nombre)
+        borrada = previa and previa.categoria and previa.categoria not in categorias
+        if previa is None or (previa.origen == "haiku" and (recategorizar or borrada)):
+            por_preguntar.setdefault(nombre, m.importe)
+
+    # Sus propias respuestas no sirven de ejemplo: repetiría sus errores.
+    ejemplos = {k: c for k, c in recordadas.items() if cache[k].origen != "haiku"}
+    de_haiku, avisos = _preguntar(config, usuario, por_preguntar, categorias, ejemplos)
     filas = []
     for f in plan.filas:
-        m, origen = categorizar(f.movimiento, reglas, confirmadas)
+        m, origen = categorizar(f.movimiento, reglas, recordadas, de_haiku)
         filas.append(f.model_copy(update={"movimiento": m, "categoria_origen": origen}))
-    return plan.model_copy(update={"filas": filas})
+    return plan.model_copy(update={"filas": filas, "avisos": avisos})
+
+
+def _preguntar(
+    config: Config,
+    usuario: str,
+    comercios: dict[str, Decimal],
+    categorias: list[str],
+    ejemplos: dict[str, str],
+) -> tuple[dict[str, str], list[str]]:
+    """Las categorías que Haiku da por seguras, y los avisos. Si falla, se sigue sin ellas."""
+    if not comercios or not categorias or config.clave_anthropic is None:
+        return {}, []
+    try:
+        respuestas = _clasificador(config).clasificar(comercios, categorias, ejemplos)
+    except ErrorClasificador as e:
+        aviso = f"No se consultó a Haiku: {e}. Lo que falta queda sin categoría."
+        _log.warning(aviso)
+        return {}, [aviso]
+    nuevas = {
+        nombre: Recordada(categoria=r.categoria, origen="haiku", confianza=r.confianza)
+        for nombre, r in respuestas.items()
+    }
+    _cache(config).guardar(usuario, nuevas, _ahora())
+    return {nombre: c for nombre, r in nuevas.items() if (c := r.aplicable)}, []
+
+
+def _clasificador(config: Config) -> Clasificador:
+    assert config.clave_anthropic is not None
+    return Clasificador(config.clave_anthropic, config.modelo_categorias)
 
 
 def _en_firefly(

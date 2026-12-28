@@ -109,6 +109,9 @@ class _ArchivoReglas(RootModel[dict[str, list[Regla]]]):
     pass
 
 
+MODELO_CATEGORIAS = "claude-haiku-5-5"
+
+
 class Config(_Modelo):
     ff3_url: str
     usuarios: dict[str, Usuario]
@@ -117,6 +120,9 @@ class Config(_Modelo):
     reglas: dict[str, list[Regla]] = {}
     # Build del front que sirve la API. Lo define la imagen de Docker; en desarrollo lo sirve Vite.
     front: Path | None = None
+    # Sin clave, no se consulta a Haiku.
+    clave_anthropic: SecretStr | None = None
+    modelo_categorias: str = MODELO_CATEGORIAS
     # Solo los usa la API: la CLI funciona sin ellos.
     secreto_sesion: SecretStr | None = None
     passwords: dict[str, SecretStr] = {}  # hash bcrypt por usuario; sin hash no hay login
@@ -176,6 +182,8 @@ def cargar_config(raiz: Path | None = None) -> Config:
         datos=raiz / "data",
         reglas=reglas,
         front=Path(front) if (front := entorno.get("FF3IMP_FRONT")) else None,
+        clave_anthropic=secreto("ANTHROPIC_API_KEY"),
+        modelo_categorias=(entorno.get("CATEGORIZER_MODEL") or "").strip() or MODELO_CATEGORIAS,
         secreto_sesion=secreto("WEB_SESSION_SECRET"),
         passwords=passwords,
     )

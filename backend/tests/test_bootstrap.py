@@ -162,6 +162,6 @@ def test_comando_escribe_el_archivo_y_no_lo_pisa(raiz, monkeypatch):
 
     archivo.write_text("editado a mano")
     r = CliRunner().invoke(app, args)
-    assert r.exit_code == 1
-    assert "ya existe" in r.output
+    assert r.exit_code == 0
+    assert "ya existe y no se cambió" in r.output
     assert archivo.read_text() == "editado a mano"
