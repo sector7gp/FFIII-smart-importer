@@ -63,7 +63,8 @@ button:disabled {
 }
 
 input,
-select {
+select,
+textarea {
   padding: 0.4rem 0.6rem;
   font: inherit;
   color: inherit;

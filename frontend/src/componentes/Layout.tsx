@@ -17,6 +17,7 @@ export function Layout({ yo: { usuario, admin } }: { yo: Yo }) {
         <nav className={estilos.nav} aria-label={t.menu.principal}>
           <NavLink to="/subir">{t.menu.subir}</NavLink>
           <NavLink to="/historial">{t.menu.historial}</NavLink>
+          <NavLink to="/cuentas">{t.menu.cuentas}</NavLink>
           {admin && <NavLink to="/usuarios">{t.menu.usuarios}</NavLink>}
         </nav>
         <div className={estilos.sesion}>

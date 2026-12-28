@@ -1,31 +1,7 @@
 import { http, HttpResponse } from 'msw'
-import type { Cuenta, Subida } from '../api/esquema'
+import type { Subida } from '../api/esquema'
 import { errorApi } from './error'
 import { sinSesion, usuarioMock } from './sesion'
-
-const CUENTAS: Cuenta[] = [
-  { clave: 'galicia_ca', nombre: 'Caja de ahorro Galicia', moneda: 'ARS', formatos: ['galicia_xlsx'] },
-  {
-    clave: 'visa_galicia',
-    nombre: 'Visa Galicia',
-    moneda: 'ARS',
-    formatos: ['visa_galicia_v1', 'visa_galicia_v2'],
-  },
-  { clave: 'mp_cuenta', nombre: 'Mercado Pago', moneda: 'ARS', formatos: ['mp_csv'] },
-  { clave: 'mp_ahorro', nombre: 'Mercado Pago ahorro', moneda: 'ARS', formatos: ['mp_csv'] },
-  { clave: 'payoneer', nombre: 'Payoneer', moneda: 'USD', formatos: ['payoneer_csv'] },
-  { clave: 'fima', nombre: 'Fondo Fima', moneda: 'ARS', formatos: [] },
-]
-
-// El segundo usuario tiene otras cuentas: así se ve qué pasa con los archivos del otro.
-const CUENTAS_USUARIO2: Cuenta[] = [
-  { clave: 'nacion_ca', nombre: 'Caja de ahorro Nación', moneda: 'ARS', formatos: ['bna_csv'] },
-  { clave: 'visa_nacion', nombre: 'Visa Nación', moneda: 'ARS', formatos: ['visa_nacion'] },
-]
-
-export function cuentasDe(usuario: string): Cuenta[] {
-  return usuario === 'usuario2' ? CUENTAS_USUARIO2 : CUENTAS
-}
 
 const BASE = {
   motivo_rechazo: null,
@@ -244,12 +220,6 @@ export function guardarSubidaMock(usuario: string, subida: Subida) {
 }
 
 export const handlersSubidas = [
-  http.get('/api/cuentas', () => {
-    const usuario = usuarioMock()
-    if (usuario === undefined) return sinSesion()
-    return HttpResponse.json({ cuentas: cuentasDe(usuario) })
-  }),
-
   http.get('/api/subidas', () => {
     const usuario = usuarioMock()
     if (usuario === undefined) return sinSesion()

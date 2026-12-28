@@ -5,6 +5,7 @@ import { AvisoError } from './componentes/AvisoError'
 import { Layout } from './componentes/Layout'
 import { textoError } from './i18n/errores'
 import { useTextos } from './i18n/idioma'
+import { Cuentas } from './paginas/Cuentas'
 import { Historial } from './paginas/Historial'
 import { Login } from './paginas/Login'
 import { NoEncontrada } from './paginas/NoEncontrada'
@@ -89,6 +90,7 @@ function ConSesion({ yo }: { yo: Yo }) {
         <Route path="subir" element={<Subir />} />
         <Route path="revisar/:id" element={<Revisar />} />
         <Route path="historial" element={<Historial />} />
+        <Route path="cuentas" element={<Cuentas />} />
         {yo.admin && <Route path="usuarios" element={<Usuarios />} />}
         <Route path="perfil" element={<Perfil yo={yo} />} />
         <Route path="*" element={<NoEncontrada />} />

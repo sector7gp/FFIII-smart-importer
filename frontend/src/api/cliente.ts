@@ -11,10 +11,15 @@ export class ErrorApi extends Error {
   /** `codigo` de la API o, si no lo mandó ella, uno propio del front. */
   readonly codigo: string
   readonly status: number | null
-  /** En `validacion`, qué campos están mal. */
-  readonly campos: string[]
+  /** En `validacion`, qué campos están mal y por qué. */
+  readonly campos: Record<string, string>
 
-  constructor(codigo: string, mensaje = codigo, status: number | null = null, campos: string[] = []) {
+  constructor(
+    codigo: string,
+    mensaje = codigo,
+    status: number | null = null,
+    campos: Record<string, string> = {},
+  ) {
     super(mensaje)
     this.name = 'ErrorApi'
     this.codigo = codigo
@@ -45,19 +50,19 @@ export async function resolver<T>(
       deApi?.codigo ?? 'http',
       mensajeDe(deApi),
       response.status,
-      Object.keys(camposDe(deApi)),
+      camposDe(deApi),
     )
   }
   return data as T
 }
 
-function camposDe(error: Partial<CuerpoError['error']> | undefined): object {
+function camposDe(error: Partial<CuerpoError['error']> | undefined): Record<string, string> {
   const campos = error?.codigo === 'validacion' ? error.detalle?.campos : undefined
-  return typeof campos === 'object' && campos !== null ? campos : {}
+  return typeof campos === 'object' && campos !== null ? (campos as Record<string, string>) : {}
 }
 
 /** En los datos inválidos, el motivo concreto está en `detalle.campos`. */
 function mensajeDe(error: Partial<CuerpoError['error']> | undefined): string | undefined {
-  const motivos = Object.values(camposDe(error)).filter((motivo) => typeof motivo === 'string')
+  const motivos = Object.values(camposDe(error))
   return motivos.length > 0 ? motivos.join(' ') : error?.mensaje
 }

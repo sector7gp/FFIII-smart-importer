@@ -15,7 +15,7 @@ function invalido(campo: string, mensaje: string) {
   return errorApi(422, 'validacion', 'Hay datos inválidos.', { campos: { [campo]: mensaje } })
 }
 
-const NECESITAN_FIREFLY = /^\/api\/(cuentas|categorias|subidas\/[^/]+\/(plan|cargar))$/
+const NECESITAN_FIREFLY = /^\/api\/(cuentas|categorias|configuracion\/cuentas.*|subidas\/[^/]+\/(plan|cargar))$/
 
 export const handlersPerfil = [
   http.put('/api/me/password', async ({ request }) => {
