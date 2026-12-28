@@ -1,4 +1,4 @@
-# Contrato de la API — v0.4
+# Contrato de la API — v0.5
 
 Contrato entre `frontend/` y `backend/`. Lo mantiene el agente de back; los cambios van en su propio PR, con versión nueva y entrada en el [changelog](#changelog). El front pide cambios en [Pendientes](#pendientes).
 
@@ -11,6 +11,16 @@ Los datos de los ejemplos son ficticios.
 | POST | [`/api/auth/login`](#post-apiauthlogin) | Inicia sesión |
 | POST | [`/api/auth/logout`](#post-apiauthlogout) | Cierra la sesión |
 | GET | [`/api/me`](#get-apime) | Usuario logueado |
+| PUT | [`/api/me/password`](#put-apimepassword) | Cambia su contraseña |
+| PUT | [`/api/me/token`](#put-apimetoken) | Carga su token de Firefly |
+| GET | [`/api/usuarios`](#get-apiusuarios) | Lista de usuarios (administrador) |
+| POST | [`/api/usuarios`](#post-apiusuarios) | Crea un usuario (administrador) |
+| PATCH | [`/api/usuarios/{usuario}`](#patch-apiusuariosusuario) | Activa o desactiva (administrador) |
+| POST | [`/api/usuarios/{usuario}/password`](#post-apiusuariosusuariopassword) | Contraseña provisoria (administrador) |
+| GET | [`/api/configuracion/cuentas`](#get-apiconfiguracioncuentas) | Cuentas configuradas y disponibles |
+| POST | [`/api/configuracion/cuentas`](#post-apiconfiguracioncuentas) | Agrega una cuenta |
+| PUT | [`/api/configuracion/cuentas/{clave}`](#put-apiconfiguracioncuentasclave) | Cambia una cuenta |
+| DELETE | [`/api/configuracion/cuentas/{clave}`](#delete-apiconfiguracioncuentasclave) | Quita una cuenta |
 | GET | [`/api/cuentas`](#get-apicuentas) | Cuentas del usuario |
 | GET | [`/api/categorias`](#get-apicategorias) | Categorías del usuario |
 | POST | [`/api/subidas`](#post-apisubidas) | Sube uno o más archivos |
@@ -59,16 +69,23 @@ Todos los errores tienen esta forma. `mensaje` está en español y se puede most
 |---|---|---|
 | 401 | `no_autenticado` | No hay sesión o venció |
 | 401 | `credenciales_invalidas` | Usuario o contraseña incorrectos (solo login) |
-| 404 | `no_encontrado` | La subida o el movimiento no existe o es de otro usuario |
+| 403 | `cambiar_password` | Entró con una contraseña provisoria y tiene que cambiarla antes de seguir |
+| 403 | `no_autorizado` | Es solo para el administrador |
+| 404 | `no_encontrado` | Lo pedido no existe o es de otro usuario |
 | 409 | `estado_invalido` | El estado actual no permite la operación; `detalle.estado` lo indica |
 | 409 | `cuenta_no_coincide` | La cuenta elegida contradice lo que dice el archivo |
+| 409 | `falta_token` | El usuario todavía no cargó su token de Firefly |
+| 409 | `definido_en_servidor` | La contraseña, el token o el acceso de ese usuario se cambian en el servidor |
+| 409 | `token_de_otro_usuario` | El token no es del Firefly de este usuario |
+| 409 | `usuario_existente` | Ya hay un usuario con ese nombre |
+| 409 | `cuenta_en_uso` | La cuenta tiene subidas, o la usa otra cuenta |
 | 413 | `archivo_muy_grande` | Un archivo supera los 20 MB; `detalle.archivo` indica cuál |
 | 422 | `validacion` | Datos inválidos; `detalle.campos` es un objeto `campo → mensaje` |
 | 429 | `demasiados_intentos` | Demasiados logins fallidos; `detalle.reintentar_en` son segundos |
 | 500 | `interno` | Error inesperado |
 | 502 | `firefly_error` | Firefly no responde o rechazó el token |
 
-`401`, `422` y `500` pueden aparecer en cualquier endpoint. Los demás se indican en cada uno.
+`401`, `403 cambiar_password`, `422` y `500` pueden aparecer en cualquier endpoint, y `409 falta_token` en todos los que indican `502 firefly_error`. Los demás se indican en cada uno.
 
 Que un **archivo** se rechace no es un error HTTP: la subida queda en estado `rechazado`, con su motivo.
 
@@ -125,7 +142,7 @@ Si la cuenta se asigna sola, pasa directo de `detectando` a `listo_para_revisar`
 
 **`cuentas_posibles`**
 
-- En `requiere_cuenta`, las cuentas para elegir. Puede ser una sola, si el archivo también coincide con una cuenta del otro usuario.
+- En `requiere_cuenta`, las cuentas para elegir. Puede ser una sola, si el archivo también coincide con una cuenta de otro usuario.
 - En `listo_para_revisar`, las cuentas compatibles, incluida la actual, si hay más de una y todavía no se cargó ningún movimiento. Si no, `[]`: la cuenta no se puede cambiar.
 - En los demás estados, `[]`.
 
@@ -137,7 +154,7 @@ Una cuenta es compatible si acepta el formato, es de la moneda del archivo y no 
 |---|---|
 | `formato_desconocido` | Ningún lector reconoce el archivo |
 | `archivo_ilegible` | Se reconoció el formato, pero no se pudo leer |
-| `cuenta_de_otro_usuario` | El archivo es de una cuenta del otro usuario |
+| `cuenta_de_otro_usuario` | El archivo es de una cuenta de otro usuario |
 | `sin_cuenta_para_formato` | El usuario no tiene ninguna cuenta compatible: que acepte ese formato, en la moneda del archivo y con la tarjeta que nombra |
 | `saldo_no_cierra` | El control de saldo no cierra al centavo; `control_saldo` muestra la diferencia |
 
@@ -221,10 +238,12 @@ Un lote se deshace solo por línea de comandos (`ff3imp rollback`); la API no lo
 `200`, con la cookie de sesión:
 
 ```json
-{ "usuario": "usuario1" }
+{ "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true }
 ```
 
-Errores: `401 credenciales_invalidas` (no aclara si falló el usuario o la contraseña), `429 demasiados_intentos`.
+Los campos están en [`/api/me`](#get-apime).
+
+Errores: `401 credenciales_invalidas` (no aclara si falló el usuario o la contraseña, ni si está desactivado), `429 demasiados_intentos`.
 
 ```json
 {
@@ -242,11 +261,223 @@ Sin cuerpo. `204`, sin cuerpo, y borra la cookie.
 
 ### `GET /api/me`
 
+La misma forma que devuelve el login.
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `usuario` | texto | |
+| `admin` | booleano | Si puede administrar [usuarios](#usuarios) |
+| `gestion` | texto | `servidor`: su contraseña y su token están en el `.env` y no se cambian por la web. `web`: los cambia desde su perfil |
+| `debe_cambiar_password` | booleano | Entró con una contraseña provisoria |
+| `tiene_token` | booleano | Si hay un token de Firefly cargado. El token nunca se devuelve |
+
 `200`:
 
 ```json
-{ "usuario": "usuario1" }
+{ "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true }
 ```
+
+**Primer ingreso** de un usuario creado por la web, en este orden:
+
+1. `debe_cambiar_password: true` → solo funcionan `GET /api/me`, `PUT /api/me/password` y el logout. Lo demás responde `403 cambiar_password`.
+2. `tiene_token: false` → lo que necesita Firefly responde `409 falta_token`. Se carga con `PUT /api/me/token`.
+3. Sin cuentas → se agregan en [Configuración de cuentas](#configuración-de-cuentas).
+
+### `PUT /api/me/password`
+
+```json
+{ "actual": "provisoria-ficticia", "nueva": "una-frase-larga-propia" }
+```
+
+`204`, sin cuerpo. Renueva la cookie de esta sesión y cierra las demás del usuario. `nueva` tiene que tener 12 caracteres o más, hasta 72 bytes, y ser distinta de la actual.
+
+Errores: `409 definido_en_servidor`, `422 validacion` (también si `actual` no es correcta, para no confundirlo con una sesión vencida), `429 demasiados_intentos`.
+
+### `PUT /api/me/token`
+
+```json
+{ "token": "token-ficticio" }
+```
+
+El back lo prueba contra Firefly, solo con lecturas, y lo guarda cifrado. `usuario_firefly` es el email de la cuenta a la que pertenece: mostrarlo, para que la persona confirme que es la suya. `200`:
+
+```json
+{ "usuario_firefly": "persona@example.com" }
+```
+
+Errores:
+
+- `409 definido_en_servidor`.
+- `409 token_de_otro_usuario`: el token es del Firefly de otro usuario de la app, o no es del mismo Firefly con el que ya se configuraron cuentas. No se guarda.
+- `422 validacion`: Firefly no lo acepta.
+- `502 firefly_error`: Firefly no responde.
+
+El front no guarda el token ni la contraseña, y avisa si la página no está en HTTPS: viajarían sin cifrar.
+
+---
+
+## Usuarios
+
+Solo para el administrador; a los demás les responde `403 no_autorizado`. Quién es administrador se define en el servidor. Administrar usuarios no permite ver sus tokens, sus cuentas ni sus subidas.
+
+### Usuario
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `usuario` | texto | No se puede cambiar |
+| `admin`, `gestion`, `debe_cambiar_password`, `tiene_token` | | Como en [`/api/me`](#get-apime) |
+| `activo` | booleano | Si puede entrar |
+| `creado` | momento \| `null` | `null` si está definido en el servidor |
+
+Los usuarios no se borran, para conservar su historial: se desactivan.
+
+### `GET /api/usuarios`
+
+`200`, el administrador primero y después por nombre:
+
+```json
+{
+  "usuarios": [
+    { "usuario": "usuario1", "admin": true, "gestion": "servidor", "debe_cambiar_password": false, "tiene_token": true, "activo": true, "creado": null },
+    { "usuario": "usuario2", "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" }
+  ]
+}
+```
+
+### `POST /api/usuarios`
+
+```json
+{ "usuario": "usuario2" }
+```
+
+`usuario`: de 3 a 30 letras minúsculas sin acento, números o `_`. El back genera la contraseña provisoria y la devuelve **solo en esta respuesta**. `201`:
+
+```json
+{
+  "usuario": { "usuario": "usuario2", "admin": false, "gestion": "web", "debe_cambiar_password": true, "tiene_token": false, "activo": true, "creado": "2026-12-28T10:15:00-03:00" },
+  "password_provisoria": "provisoria-ficticia"
+}
+```
+
+Errores: `409 usuario_existente` (también si está desactivado), `422 validacion`.
+
+### `PATCH /api/usuarios/{usuario}`
+
+```json
+{ "activo": false }
+```
+
+`200`, con el [Usuario](#usuario). Al desactivarlo se cierran sus sesiones; una carga en curso termina. Su token queda guardado, por si se lo reactiva: para anularlo, se elimina en Firefly.
+
+Errores: `404 no_encontrado`, `409 definido_en_servidor`, `422 validacion`.
+
+### `POST /api/usuarios/{usuario}/password`
+
+Sin cuerpo. Reemplaza la contraseña por una provisoria y cierra las sesiones del usuario. `200`, con la misma forma que `POST /api/usuarios`.
+
+Errores: `404 no_encontrado`, `409 definido_en_servidor`.
+
+---
+
+## Configuración de cuentas
+
+Cada usuario configura las suyas, sea cual sea su `gestion`. Los cambios valen desde la próxima subida: las que ya están en revisión no se recalculan.
+
+### Cuenta configurada
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `clave` | texto | La genera el back a partir del nombre. No cambia |
+| `ff3_id` | texto \| `null` | Cuenta de Firefly. No cambia. `null` solo si vino así de `cuentas.yaml` |
+| `nombre` | texto | El de Firefly |
+| `moneda` | texto | La de Firefly. No cambia |
+| `formatos` | lista de texto | Archivos que recibe. `[]`: solo contraparte de transferencias |
+| `tarjetas` | lista de texto | Últimos 4 dígitos, como texto: `"0123"` |
+| `identificadores` | lista de texto | Número de cuenta, CBU, alias o CUIT que figuran en el archivo |
+| `pagos_desde` | objeto | En una tarjeta, la `clave` de la cuenta que la paga, por moneda del pago: `{"ARS": "galicia_ca"}`. `{}` si no hay |
+| `transferencias` | lista | `{match, cuenta}`: si la descripción coincide con `match`, la otra cuenta es `cuenta`. Gana la primera |
+
+`match` es una expresión regular, sin distinguir mayúsculas, de hasta 200 caracteres. Para no pedírsela a la persona, el front puede ofrecer "empieza con" y armar `^` más el texto escapado.
+
+### `GET /api/configuracion/cuentas`
+
+- `disponibles`: cuentas de activo de Firefly, activas y todavía sin configurar, en una moneda que la app maneja.
+- `formatos`: los que existen. `tarjeta` indica si corresponde pedir `tarjetas` y `pagos_desde`.
+
+`200`:
+
+```json
+{
+  "configuradas": [
+    {
+      "clave": "galicia_ca", "ff3_id": "101", "nombre": "Caja de ahorro Galicia", "moneda": "ARS",
+      "formatos": ["galicia_xlsx"], "tarjetas": [], "identificadores": ["1234567"], "pagos_desde": {},
+      "transferencias": [{ "match": "^PAGO TARJETA VISA", "cuenta": "visa_galicia" }]
+    },
+    {
+      "clave": "visa_galicia", "ff3_id": "102", "nombre": "Visa Galicia", "moneda": "ARS",
+      "formatos": ["visa_galicia_v1", "visa_galicia_v2"], "tarjetas": ["1234"], "identificadores": [],
+      "pagos_desde": { "ARS": "galicia_ca" }, "transferencias": []
+    }
+  ],
+  "disponibles": [
+    { "ff3_id": "103", "nombre": "Mercado Pago", "moneda": "ARS" }
+  ],
+  "formatos": [
+    { "formato": "visa_galicia_v1", "nombre": "Visa Galicia, hasta abril de 2026 (PDF)", "tarjeta": true },
+    { "formato": "visa_galicia_v2", "nombre": "Visa Galicia, desde mayo de 2026 (PDF)", "tarjeta": true },
+    { "formato": "visa_nacion", "nombre": "Visa Nación (PDF)", "tarjeta": true },
+    { "formato": "mp_mastercard_pdf", "nombre": "Mastercard de Mercado Pago (PDF)", "tarjeta": true },
+    { "formato": "galicia_xlsx", "nombre": "Banco Galicia (Excel)", "tarjeta": false },
+    { "formato": "bna_csv", "nombre": "Banco Nación (CSV)", "tarjeta": false },
+    { "formato": "mp_csv", "nombre": "Mercado Pago (CSV)", "tarjeta": false },
+    { "formato": "payoneer_csv", "nombre": "Payoneer (CSV)", "tarjeta": false }
+  ]
+}
+```
+
+Errores: `409 falta_token`, `502 firefly_error`.
+
+### `POST /api/configuracion/cuentas`
+
+`ff3_id` tiene que ser una de `disponibles`. Los demás campos son opcionales.
+
+```json
+{
+  "ff3_id": "103", "formatos": ["mp_csv"], "tarjetas": [], "identificadores": [],
+  "pagos_desde": {}, "transferencias": []
+}
+```
+
+`201`:
+
+```json
+{
+  "clave": "mercado_pago", "ff3_id": "103", "nombre": "Mercado Pago", "moneda": "ARS",
+  "formatos": ["mp_csv"], "tarjetas": [], "identificadores": [], "pagos_desde": {}, "transferencias": []
+}
+```
+
+Errores: `409 falta_token`, `422 validacion`, `502 firefly_error`. `422` incluye que `pagos_desde` o `transferencias` nombren la misma cuenta o una que no existe, y que la cuenta de `pagos_desde` sea de otra moneda.
+
+### `PUT /api/configuracion/cuentas/{clave}`
+
+Reemplaza todos los campos editables: hay que enviarlos completos, también los que no cambian.
+
+```json
+{
+  "formatos": ["visa_galicia_v2"], "tarjetas": ["1234", "5678"], "identificadores": [],
+  "pagos_desde": { "ARS": "galicia_ca" }, "transferencias": []
+}
+```
+
+`200`, con la [Cuenta configurada](#cuenta-configurada). Errores: los de `POST`, y `404 no_encontrado`.
+
+### `DELETE /api/configuracion/cuentas/{clave}`
+
+La quita de la app; en Firefly no cambia nada. `204`, sin cuerpo.
+
+Errores: `404 no_encontrado`, `409 cuenta_en_uso` si tiene subidas en el historial o la nombra otra cuenta. Para que deje de recibir archivos alcanza con `formatos: []`.
 
 ---
 
@@ -943,6 +1174,15 @@ Pedidos del front. Agregar un ítem con la pantalla que lo necesita y un ejemplo
 _Ninguno._
 
 ## Changelog
+
+### v0.5 — 2026-12-28
+
+- Alta y administración de usuarios por la web: `/api/usuarios`, solo para el administrador.
+- Cada usuario cambia su contraseña y carga su token: `/api/me/password` y `/api/me/token`.
+- Cada usuario configura sus cuentas: `/api/configuracion/cuentas`. `GET /api/cuentas` no cambia.
+- `GET /api/me` y el login suman `admin`, `gestion`, `debe_cambiar_password` y `tiene_token`.
+- Errores nuevos: `cambiar_password`, `no_autorizado`, `falta_token`, `definido_en_servidor`, `token_de_otro_usuario`, `usuario_existente` y `cuenta_en_uso`.
+- Ningún campo cambia de nombre ni de tipo.
 
 ### v0.4 — 2026-12-26
 
