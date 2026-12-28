@@ -20,12 +20,13 @@ Importador de extractos bancarios y resúmenes de tarjeta a [Firefly III](https:
 2. [Requisitos](#requisitos)
 3. [Instalación en un servidor con Docker](#instalación-en-un-servidor-con-docker)
 4. [Configuración](#configuración)
-5. [Uso](#uso)
-6. [Actualizar, volver atrás y respaldar](#actualizar-volver-atrás-y-respaldar)
-7. [Publicar una versión de la imagen](#publicar-una-versión-de-la-imagen)
-8. [Desarrollo local](#desarrollo-local)
-9. [Seguridad y privacidad](#seguridad-y-privacidad)
-10. [Solución de problemas](#solución-de-problemas)
+5. [Agregar un usuario](#agregar-un-usuario)
+6. [Uso](#uso)
+7. [Actualizar, volver atrás y respaldar](#actualizar-volver-atrás-y-respaldar)
+8. [Publicar una versión de la imagen](#publicar-una-versión-de-la-imagen)
+9. [Desarrollo local](#desarrollo-local)
+10. [Seguridad y privacidad](#seguridad-y-privacidad)
+11. [Solución de problemas](#solución-de-problemas)
 
 ---
 
@@ -207,7 +208,7 @@ usuarios:
 **Cómo se asigna la cuenta de un archivo subido:**
 1. Por los últimos 4 de la tarjeta.
 2. Por algún identificador que figure en el archivo.
-3. Si no hay coincidencias pero solo una cuenta del usuario acepta ese formato y esa moneda, se asigna por formato (la web lo indica y permite cambiarla).
+3. Si no hay coincidencias pero solo una cuenta del usuario acepta ese formato y esa moneda, se asigna por formato. La web lo indica: si no corresponde, descartá la subida.
 4. Si quedan varias, la web pide elegir. Si el archivo es de una cuenta de otro usuario, se rechaza.
 
 ### `config/reglas.yaml`
@@ -229,9 +230,106 @@ Para armar la primera versión a partir de lo que ya categorizaste en Firefly:
 docker compose exec ff3imp ff3imp bootstrap-rules --user usuario1 --desde 2026-01-01
 ```
 
-Deja una propuesta en `data/reglas-propuestas.yaml` para revisar y copiar a `config/reglas.yaml`.
+Hace dos cosas, sin escribir en Firefly:
+
+- Guarda las categorías del historial en `data/`, y las usa en las próximas importaciones. No hace falta copiar nada.
+- Deja una propuesta en `data/reglas-propuestas.yaml`, para copiar a `config/reglas.yaml` las reglas que quieras dejar fijas. Si el archivo ya existe, no lo cambia: usá `--salida` para elegir otro.
 
 Después de cambiar `.env` o `config/`, reiniciá: `docker compose restart`.
+
+---
+
+## Agregar un usuario
+
+Cada persona tiene su usuario de Firefly y su usuario de la web, y ve solo sus subidas y sus cuentas. El alta la hace quien administra el servidor, a mano. En los ejemplos el usuario nuevo es `usuario2`.
+
+El nombre se puede elegir: letras sin acento, números y `_`. Es el mismo en `cuentas.yaml`, en `reglas.yaml`, en `--user` y en la web, y en mayúsculas en `WEB_PASSWORD_<NOMBRE>`. No lo cambies después: el historial queda asociado a él.
+
+### 1. Crear su usuario en Firefly
+
+Si todavía no tiene uno, con tu usuario administrador de Firefly:
+
+1. Entrá a *Administration → User administration* (`https://<tu-firefly>/settings/users`).
+2. En *Invite new user*, poné su email.
+3. Pasale el enlace que aparece en la lista de invitados. Con él elige su contraseña.
+
+Después, esa persona crea en Firefly sus **cuentas** (bancos, tarjetas, billeteras) y sus **categorías**: el importador no las crea.
+
+### 2. Obtener su token
+
+**Con la sesión de esa persona**, no con la tuya: *Options → Profile → OAuth → Personal Access Tokens → Create new token*. Firefly lo muestra una sola vez.
+
+> El token define en qué Firefly se carga. Si lo creás con tu sesión, sus movimientos van a parar a tus cuentas. Además da acceso completo a sus datos: no lo mandes por mail ni por chat.
+
+### 3. Completar el `.env`
+
+Generá el hash de su contraseña web. Conviene que la escriba esa persona:
+
+```bash
+docker compose exec ff3imp ff3imp hash-password
+```
+
+```
+FF3_TOKEN_USUARIO2=<su token>
+WEB_PASSWORD_USUARIO2='$2b$12$....'
+```
+
+### 4. Darlo de alta en `config/cuentas.yaml`
+
+Al principio, sin cuentas:
+
+```yaml
+usuarios:
+  usuario1:
+    # ... lo que ya tenías
+  usuario2:
+    token_env: FF3_TOKEN_USUARIO2
+    cuentas: {}
+```
+
+Reiniciá y listá sus cuentas de Firefly:
+
+```bash
+docker compose restart
+docker compose exec ff3imp ff3imp accounts --user usuario2
+```
+
+**Tienen que aparecer las cuentas de esa persona.** Si ves las tuyas, el token es el equivocado: volvé al paso 2.
+
+Con esos IDs, completá sus cuentas. Los campos son los de [Configuración](#configuración):
+
+```yaml
+  usuario2:
+    token_env: FF3_TOKEN_USUARIO2
+    cuentas:
+      nacion_ca:
+        ff3_id: 101
+        moneda: ARS
+        formato: bna_csv
+      visa_nacion:
+        ff3_id: 102
+        moneda: ARS
+        formato: visa_nacion
+        tarjetas: ["1234"]
+        pagos_desde: { ARS: nacion_ca }
+```
+
+> Completá `tarjetas` e `identificadores` en los dos usuarios: así, si alguien sube por error un archivo del otro, se rechaza. Algunos archivos, como los CSV de Nación y de Mercado Pago, no dicen de quién son y se asignan a la cuenta de quien los sube.
+
+### 5. Reglas y categorías (opcional)
+
+En `config/reglas.yaml`, sus reglas van debajo de `usuario2:`. Reiniciá para que tome los cambios. Si ya tiene movimientos con categoría en Firefly, aprovechalos:
+
+```bash
+docker compose restart
+docker compose exec ff3imp ff3imp bootstrap-rules --user usuario2 --desde 2026-01-01 --salida data/reglas-usuario2.yaml
+```
+
+### 6. Probar
+
+Que entre a la web con su usuario, suba un archivo y revise los movimientos, sin cargar. La cuenta tiene que ser la suya, y lo que ya esté en su Firefly tiene que figurar como duplicado. Antes de la primera carga, hacé un backup de Firefly.
+
+**Para quitarle el acceso**, borrá su `WEB_PASSWORD_...` del `.env`, reiniciá y eliminá el token desde su perfil de Firefly.
 
 ---
 
@@ -241,7 +339,7 @@ Después de cambiar `.env` o `config/`, reiniciá: `docker compose restart`.
 
 1. **Entrar** con tu usuario y contraseña.
 2. **Subir** uno o varios archivos. Para cada uno se muestra el formato, la cuenta y el período detectados, y si el control de saldo cierra.
-3. **Revisar**: movimientos nuevos, duplicados que se saltean, transferencias detectadas y sin categoría. Se puede corregir la categoría (queda guardada para la próxima vez), excluir filas o cambiar la cuenta.
+3. **Revisar**: movimientos nuevos, duplicados que se saltean, transferencias detectadas y sin categoría. Se puede corregir la categoría (queda guardada para la próxima vez), excluir filas o, si hay más de una cuenta posible, cambiar la cuenta.
 4. **Cargar en Firefly**. Cada carga crea un lote con su ID, visible en el historial.
 5. **Historial**: subidas, estado y lotes de cada una.
 
@@ -256,7 +354,7 @@ Dentro del contenedor: `docker compose exec ff3imp ff3imp <comando>`.
 | `plan ARCHIVO --user U [--cuenta C] [--anio AAAA] [--todos]` | Muestra qué se cargaría de un archivo | No |
 | `push ARCHIVO --user U [--cuenta C] [--yes]` | Muestra el plan y, con confirmación, carga | **Sí** |
 | `rollback --lote ID --user U [--yes]` | Borra de Firefly las transacciones de un lote | **Sí** |
-| `bootstrap-rules --user U --desde AAAA-MM-DD` | Propone reglas de categoría a partir del historial | No |
+| `bootstrap-rules --user U --desde AAAA-MM-DD` | Recuerda las categorías del historial y propone reglas | No |
 | `hash-password` | Genera el hash de una contraseña web | No |
 
 `--anio` sirve para los resúmenes de Mercado Pago, que no traen el año (por defecto, el actual).
@@ -365,7 +463,7 @@ bash .github/probar-imagen.sh ff3imp:local   # la levanta con datos inventados y
 - **El repo es público.** Nunca se commitean datos personales: tokens, contraseñas, números de cuenta o tarjeta, CUIT, nombres ni extractos reales. Todo eso vive en `.env`, `config/*.yaml` y `data/`, ignorados por git. Los fixtures de tests están anonimizados.
 - Los tokens de Firefly y la API key de Anthropic nunca salen del backend: la web solo tiene una cookie de sesión `HttpOnly`.
 - Las contraseñas web se guardan solo como hash bcrypt.
-- A Claude Haiku solo se le envían el nombre normalizado de cada comercio sin resolver y un importe, junto con la lista de categorías y ejemplos de comercio → categoría del mismo usuario; nunca números de cuenta, tarjeta ni CUIT.
+- A Claude Haiku solo se le envían el nombre normalizado de cada comercio sin resolver y un importe, junto con la lista de categorías y ejemplos de comercio → categoría del mismo usuario; nunca números de cuenta, tarjeta ni CUIT. Ese nombre puede ser el de una **persona**, si el extracto lo trae en una transferencia. Para no enviar nada, dejá `ANTHROPIC_API_KEY` vacía.
 - El contenedor corre sin privilegios, con sistema de archivos de solo lectura salvo `data/`.
 
 ---
