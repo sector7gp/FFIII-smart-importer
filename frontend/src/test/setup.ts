@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest'
 import { cambiarIdioma } from '../i18n/idioma'
 import { server } from '../mocks/server'
 import { reiniciarPlanesMock } from '../mocks/plan'
-import { cerrarSesionMock } from '../mocks/sesion'
+import { cerrarSesionMock, reiniciarUsuariosMock } from '../mocks/sesion'
 import { reiniciarSubidasMock } from '../mocks/subidas'
 
 // jsdom trae sus propios File y FormData, que el fetch de Node no sabe enviar: se usan los de Node,
@@ -25,6 +25,7 @@ afterEach(() => {
   cleanup()
   server.resetHandlers()
   cerrarSesionMock()
+  reiniciarUsuariosMock()
   reiniciarSubidasMock()
   reiniciarPlanesMock()
   cambiarIdioma('es')

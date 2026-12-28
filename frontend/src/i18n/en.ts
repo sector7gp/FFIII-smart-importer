@@ -7,6 +7,8 @@ export const en: Textos = {
     idioma: 'Language',
     periodo: (desde, hasta) => `${desde} to ${hasta}`,
     elegirCuenta: 'Choose an account…',
+    sinHttps:
+      'This page does not use HTTPS: passwords and tokens travel unencrypted. Use it only on a network you trust.',
   },
   columnas: {
     acciones: 'Actions',
@@ -30,6 +32,7 @@ export const en: Textos = {
     subir: 'Upload',
     historial: 'History',
     salir: 'Log out',
+    perfil: (usuario) => `My profile (${usuario})`,
     errorSalir: (motivo) => `Could not log out: ${motivo}`,
   },
   login: {
@@ -41,6 +44,47 @@ export const en: Textos = {
   otroUsuario: {
     aviso: (usuario) => `You are now logged in as ${usuario}: they logged in from another tab.`,
     seguir: (usuario) => `Continue as ${usuario}`,
+  },
+  ingreso: {
+    password: {
+      titulo: 'Choose your password',
+      motivo: 'You logged in with a temporary password. Change it to one of your own to continue.',
+    },
+    token: {
+      titulo: 'Connect your Firefly',
+      motivo: 'Your transactions are imported into the Firefly user the token belongs to.',
+    },
+  },
+  perfil: {
+    titulo: 'My profile',
+    enServidor:
+      'Your password and your Firefly token are set on the server: they cannot be changed here.',
+    password: 'Password',
+    actual: 'Current password',
+    nueva: 'New password',
+    repetida: 'Repeat the new password',
+    requisitos: '12 characters or more. A long phrase works well.',
+    problemas: {
+      corta: 'The new password must have 12 characters or more.',
+      larga: 'The new password is too long: up to 72 letters, or fewer with accents.',
+      igual: 'The new password must be different from the current one.',
+      distintas: 'The two new passwords do not match.',
+    },
+    cambiarPassword: 'Change password',
+    passwordCambiada: 'Password changed. Your sessions in other browsers were closed.',
+    token: 'Firefly token',
+    tokenCargado: 'There is already a token. Saving another one replaces it.',
+    dondeToken: 'Create it in Firefly, logged in as yourself:',
+    cuidarToken:
+      'Firefly shows it only once. It gives full access to your data: do not share it with anyone.',
+    guardarToken: 'Save token',
+    probandoToken: 'Checking the token…',
+    tokenDe: 'The token belongs to the Firefly user',
+    esTuyo: 'Is that you?',
+    esMio: 'Yes, that is me',
+    noEsMio: 'No, use another one',
+    reemplazarToken: (email) =>
+      `The token of ${email} was saved. Replace it with yours before continuing, or your transactions will be imported into that user.`,
   },
   noEncontrada: { titulo: 'Page not found', volver: 'Go to Upload' },
   subir: {
@@ -203,11 +247,22 @@ export const en: Textos = {
     demasiados_intentos: 'Too many failed attempts. Wait a while and try again.',
     interno: 'Unexpected server error.',
     firefly_error: 'Firefly did not respond or rejected the request.',
+    cambiar_password: 'Change your temporary password before continuing.',
+    no_autorizado: 'Only the administrator can do this.',
+    falta_token: 'Your Firefly token has not been added yet.',
+    definido_en_servidor: 'This is set on the server and cannot be changed here.',
+    token_de_otro_usuario: 'The token does not belong to your Firefly user. It was not saved.',
+    usuario_existente: 'There is already a user with that name.',
+    cuenta_en_uso: 'The account has statements, or another account uses it.',
+  },
+  camposApi: {
+    actual: 'The current password is not correct.',
+    token: 'Firefly does not accept that token.',
   },
   motivosRechazo: {
     formato_desconocido: 'Unrecognized format.',
     archivo_ilegible: 'The format was recognized, but the file could not be read.',
-    cuenta_de_otro_usuario: 'This file belongs to an account of the other user.',
+    cuenta_de_otro_usuario: 'This file belongs to an account of another user.',
     sin_cuenta_para_formato: 'None of your accounts matches this file.',
     saldo_no_cierra: 'The balance check does not match.',
   },

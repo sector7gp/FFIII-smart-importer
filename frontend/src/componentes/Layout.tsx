@@ -24,7 +24,9 @@ export function Layout({ usuario }: { usuario: string }) {
             </span>
           )}
           <SelectorIdioma />
-          <span>{usuario}</span>
+          <NavLink to="/perfil" className={estilos.perfil} aria-label={t.menu.perfil(usuario)}>
+            {usuario}
+          </NavLink>
           <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}>
             {t.menu.salir}
           </button>

@@ -37,7 +37,7 @@ test('el circuito completo en inglés', async () => {
     ['visa_dic.pdf', 'resumen_nacion.pdf'].map((nombre) => new File(['x'], nombre)),
   )
   // El motivo llega en español: se traduce por su código.
-  expect(await fila('resumen_nacion.pdf')).toHaveTextContent('belongs to an account of the other')
+  expect(await fila('resumen_nacion.pdf')).toHaveTextContent('belongs to an account of another')
   expect(await fila('visa_dic.pdf')).toHaveTextContent('20/11/2026 to 17/12/2026')
 
   await userEvent.click(screen.getByRole('link', { name: 'Review visa_dic.pdf' }))
