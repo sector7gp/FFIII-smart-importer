@@ -349,6 +349,8 @@ docker compose up -d
 
 **Respaldar** la carpeta `data/` (usuarios, cuentas, historial, archivos subidos, caché de categorías y registro de lotes que usa `rollback`), además de `.env` y `config/`. Quien tenga `data/` y `.env` puede descifrar los tokens de Firefly: guardá esa copia en un lugar protegido.
 
+**Pasar la instalación a otro equipo**, por ejemplo de tu computadora a un servidor: [`docs/migracion.md`](docs/migracion.md).
+
 ---
 
 ## Publicar una versión de la imagen
