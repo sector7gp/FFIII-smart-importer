@@ -105,6 +105,7 @@ export const es = {
     estado: 'Estado',
     creado: 'Creado',
     administrador: 'Administrador',
+    nombre: (nombre: string) => `Nombre: ${nombre}`,
     activo: 'Activo',
     desactivado: 'Desactivado',
     sinEntrar: 'Todavía no cambió la contraseña provisoria.',

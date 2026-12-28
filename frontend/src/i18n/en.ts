@@ -103,6 +103,7 @@ export const en: Textos = {
     estado: 'Status',
     creado: 'Created',
     administrador: 'Administrator',
+    nombre: (nombre) => `Name: ${nombre}`,
     activo: 'Active',
     desactivado: 'Deactivated',
     sinEntrar: 'Has not changed the temporary password yet.',
