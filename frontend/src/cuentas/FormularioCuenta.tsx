@@ -106,7 +106,7 @@ export function FormularioCuenta({ cuenta, configuracion, onGuardada, onCancelar
                 )
               }
             />
-            {nombre}
+            {t.nombresFormato[formato] ?? nombre}
           </label>
         ))}
         {errorDe('formatos')}
