@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 from firefly_falso import FIXTURES
 
+from ff3imp import servicio_cuentas
 from ff3imp.api import crear_app
 from ff3imp.config import cargar_config
 from ff3imp.deteccion import figura
@@ -216,8 +217,9 @@ def test_la_cuenta_elegida_contradice_el_archivo(cliente):
     sin_tarjeta = sin_tarjeta.replace("  usuario2:", otra, 1)
     s = subir_uno(cliente(cuentas=sin_tarjeta), pdf("visa_galicia_v2"))
     assert s["estado"] == "requiere_cuenta"
-    # después se completa cuentas.yaml con otra tarjeta
+    # después se corrige cuentas.yaml con otra tarjeta y se vuelve a importar
     c = cliente(cuentas=CUENTAS.replace("1111", "7777"))
+    servicio_cuentas.reimportar(c.app.state.config, "usuario1")
     r = c.post(f"/api/subidas/{s['id']}/cuenta", json={"cuenta": "visa"})
     assert error(r) == (409, "cuenta_no_coincide")
     assert r.json()["error"]["detalle"] == {"cuenta": "visa"}

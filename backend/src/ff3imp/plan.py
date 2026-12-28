@@ -90,10 +90,10 @@ def verificar_contrapartes(plan: Plan) -> None:
             if m.tarjeta is None:
                 raise ErrorConfig(
                     "Hay transferencias entre tus cuentas sin la otra cuenta: agregá una regla en"
-                    " cuentas.yaml (transferencias), o cargá el archivo desde la web y elegila."
+                    " la configuración de tus cuentas, o cargá el archivo desde la web y elegila."
                 )
             raise ErrorConfig(
-                f"Falta indicar en cuentas.yaml desde qué cuenta se paga {plan.cuenta}"
+                f"Falta indicar en la configuración de tus cuentas desde cuál se paga {plan.cuenta}"
                 f" en {m.moneda} (pagos_desde)."
             )
 

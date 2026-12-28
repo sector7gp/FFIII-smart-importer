@@ -66,7 +66,7 @@ def _importes(m: Movimiento, moneda: str, moneda_ext: str) -> dict[str, str]:
 
 def _id(cuenta: Cuenta) -> str:
     if cuenta.ff3_id is None:
-        raise ErrorConfig("Falta el ff3_id de una de las cuentas en cuentas.yaml.")
+        raise ErrorConfig("A una de las cuentas le falta su cuenta de Firefly (ff3_id).")
     return cuenta.ff3_id
 
 

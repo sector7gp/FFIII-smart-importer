@@ -14,6 +14,7 @@ from ff3imp.config import ErrorConfig, FaltaToken
 from ff3imp.ff3 import ErrorFF3
 from ff3imp.revision import DatosInvalidos
 from ff3imp.servicio import CuentaNoCoincide
+from ff3imp.servicio_cuentas import CuentaEnUso, CuentaNoExiste
 from ff3imp.servicio_usuarios import (
     DefinidoEnServidor,
     TokenDeOtroUsuario,
@@ -74,6 +75,15 @@ def registrar_errores(app: FastAPI) -> None:
     @app.exception_handler(UsuarioNoExiste)
     def _(_: Request, e: UsuarioNoExiste) -> JSONResponse:
         return _json(404, "no_encontrado", "El usuario no existe.", {})
+
+    @app.exception_handler(CuentaNoExiste)
+    def _(_: Request, e: CuentaNoExiste) -> JSONResponse:
+        return _json(404, "no_encontrado", "La cuenta no existe.", {})
+
+    @app.exception_handler(CuentaEnUso)
+    def _(_: Request, e: CuentaEnUso) -> JSONResponse:
+        mensaje = "La cuenta tiene subidas o la usa otra cuenta. Podés dejarla sin formatos."
+        return _json(409, "cuenta_en_uso", mensaje, {})
 
     @app.exception_handler(UsuarioExistente)
     def _(_: Request, e: UsuarioExistente) -> JSONResponse:

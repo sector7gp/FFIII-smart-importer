@@ -31,7 +31,7 @@ CodigoRechazo = Literal[
 # Siempre con dos decimales: 0 → "0.00".
 Importe = Annotated[Decimal, AfterValidator(lambda v: v.quantize(Decimal("0.01")))]
 
-_ESQUEMA = (
+ESQUEMA = (
     _ESQUEMA_LOTES
     + """
 CREATE TABLE IF NOT EXISTS subidas (
@@ -217,7 +217,7 @@ class Subidas:
         self, usuario: str, sha256: str, subida: Subida, lote: LotePorFuente | None
     ) -> None:
         """`lote` es lo que se leyó: se guarda para que releerlo más tarde no dé otra cosa."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             con.execute(
                 "INSERT INTO subidas (id, usuario, sha256, estado, datos, lote)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
@@ -233,7 +233,7 @@ class Subidas:
 
     def lista(self, usuario: str) -> list[Subida]:
         """De la más nueva a la más vieja."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             filas = con.execute(
                 "SELECT sha256, datos FROM subidas WHERE usuario = ? ORDER BY orden", (usuario,)
             ).fetchall()
@@ -247,7 +247,7 @@ class Subidas:
         return subidas[::-1]
 
     def una(self, usuario: str, id_: str) -> Subida | None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT orden, sha256, datos FROM subidas WHERE usuario = ? AND id = ?",
                 (usuario, id_),
@@ -265,7 +265,7 @@ class Subidas:
         )
 
     def lote(self, usuario: str, id_: str) -> LotePorFuente | None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT lote FROM subidas WHERE usuario = ? AND id = ?", (usuario, id_)
             ).fetchone()
@@ -275,7 +275,7 @@ class Subidas:
 
     def filas(self, usuario: str, id_: str) -> list[FilaSubida] | None:
         """El plan guardado, o None si todavía no se pidió."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT filas FROM planes JOIN subidas ON id = subida_id"
                 " WHERE usuario = ? AND id = ?",
@@ -289,7 +289,7 @@ class Subidas:
 
         Nadie más puede escribir mientras está abierta: no llamar a Firefly adentro.
         """
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT datos, filas FROM subidas LEFT JOIN planes ON subida_id = id"
                 " WHERE usuario = ? AND id = ?",
@@ -324,12 +324,12 @@ class Subidas:
             )
 
     def vincular(self, id_: str, lote_id: str) -> None:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             con.execute("INSERT INTO subida_lotes VALUES (?, ?)", (lote_id, id_))
 
     def del_lote(self, lote_id: str) -> str | None:
         """La subida que creó un lote; None si se cargó por la CLI o se descartó."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             fila = con.execute(
                 "SELECT subida_id FROM subida_lotes WHERE lote_id = ?", (lote_id,)
             ).fetchone()
@@ -337,14 +337,14 @@ class Subidas:
 
     def cargando(self) -> list[tuple[str, str]]:
         """Usuario e id de las subidas con una carga en curso."""
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             filas = con.execute(
                 "SELECT usuario, id FROM subidas WHERE estado = 'cargando'"
             ).fetchall()
         return [(f["usuario"], f["id"]) for f in filas]
 
     def borrar(self, usuario: str, id_: str, desde: Estado) -> bool:
-        with conexion(self._ruta, _ESQUEMA) as con:
+        with conexion(self._ruta, ESQUEMA) as con:
             r = con.execute(
                 "DELETE FROM subidas WHERE usuario = ? AND id = ? AND estado = ?",
                 (usuario, id_, desde),

@@ -1,5 +1,9 @@
 # Copiar a config/cuentas.yaml y completar. cuentas.yaml no se versiona.
 #
+# Las cuentas de cada usuario se copian a la base la primera vez que arranca la web. Después se
+# cambian en la web, y lo que se edite acá no se usa. Para volver a copiarlas:
+#   ff3imp importar-cuentas --user usuario1
+#
 # ff3_id:          ID de la cuenta en Firefly III.
 # formato:         lector o lista de lectores que acepta la cuenta; null = solo contraparte.
 # tarjetas:        últimos 4 dígitos, entre comillas (si no, YAML pierde los ceros).
