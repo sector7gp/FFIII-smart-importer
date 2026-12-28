@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from ff3imp import servicio
 from ff3imp.api.errores import ErrorAPI, respuestas
-from ff3imp.api.sesion import Usuario
+from ff3imp.api.sesion import Configuracion, Usuario
 from ff3imp.categorizar import Origen
 from ff3imp.modelo import Moneda
 from ff3imp.subidas import FilaSubida, Importe, Resumen, Subida
@@ -71,7 +71,9 @@ class MovimientoCorregido(BaseModel):
 
 @router.post("", status_code=201, responses=respuestas(413))
 def subir(
-    usuario: Usuario, request: Request, archivos: Annotated[list[UploadFile], File()]
+    usuario: Usuario,
+    config: Configuracion,
+    archivos: Annotated[list[UploadFile], File()],
 ) -> ListaSubidas:
     if len(archivos) > MAXIMO_ARCHIVOS:
         raise _invalido("archivos", f"Se pueden subir hasta {MAXIMO_ARCHIVOS} archivos por vez.")
@@ -80,7 +82,6 @@ def subir(
             raise ErrorAPI(
                 413, "archivo_muy_grande", "El archivo supera los 20 MB.", archivo=a.filename
             )
-    config = request.app.state.config
     return ListaSubidas(
         subidas=[
             servicio.subir_archivo(config, usuario, a.filename or "archivo", a.file.read())
@@ -90,54 +91,55 @@ def subir(
 
 
 @router.get("")
-def historial(usuario: Usuario, request: Request) -> ListaSubidas:
-    return ListaSubidas(subidas=servicio.historial(request.app.state.config, usuario))
+def historial(usuario: Usuario, config: Configuracion) -> ListaSubidas:
+    return ListaSubidas(subidas=servicio.historial(config, usuario))
 
 
 @router.get("/{id}", responses=respuestas(404))
-def una(id: str, usuario: Usuario, request: Request) -> Subida:
-    return servicio.ver_subida(request.app.state.config, usuario, id)
+def una(id: str, usuario: Usuario, config: Configuracion) -> Subida:
+    return servicio.ver_subida(config, usuario, id)
 
 
 @router.delete("/{id}", status_code=204, responses=respuestas(404, 409))
-def descartar(id: str, usuario: Usuario, request: Request) -> None:
-    servicio.descartar_subida(request.app.state.config, usuario, id)
+def descartar(id: str, usuario: Usuario, config: Configuracion) -> None:
+    servicio.descartar_subida(config, usuario, id)
 
 
 @router.post("/{id}/cuenta", responses=respuestas(404, 409))
-def asignar_cuenta(id: str, datos: CuentaElegida, usuario: Usuario, request: Request) -> Subida:
-    return servicio.asignar_cuenta(request.app.state.config, usuario, id, datos.cuenta)
+def asignar_cuenta(
+    id: str, datos: CuentaElegida, usuario: Usuario, config: Configuracion
+) -> Subida:
+    return servicio.asignar_cuenta(config, usuario, id, datos.cuenta)
 
 
 @router.get("/{id}/plan", responses=respuestas(404, 409, 502))
-def plan(id: str, usuario: Usuario, request: Request) -> PlanSubida:
-    estado = request.app.state
-    subida, filas = servicio.ver_plan(estado.config, usuario, id, transporte=estado.transporte)
+def plan(id: str, usuario: Usuario, config: Configuracion, request: Request) -> PlanSubida:
+    subida, filas = servicio.ver_plan(config, usuario, id, transporte=request.app.state.transporte)
     return PlanSubida(subida=subida, movimientos=[_movimiento(f) for f in filas])
 
 
 @router.patch("/{id}/movimientos/{mid}", responses=respuestas(404, 409, 502))
 def corregir(
-    id: str, mid: str, datos: Correccion, usuario: Usuario, request: Request
+    id: str, mid: str, datos: Correccion, usuario: Usuario, config: Configuracion, request: Request
 ) -> MovimientoCorregido:
-    estado = request.app.state
     fila, resumen = servicio.corregir_movimiento(
-        estado.config,
+        config,
         usuario,
         id,
         mid,
         datos.model_dump(exclude_unset=True),
-        transporte=estado.transporte,
+        transporte=request.app.state.transporte,
     )
     return MovimientoCorregido(movimiento=_movimiento(fila), resumen=resumen)
 
 
 @router.post("/{id}/cargar", status_code=202, responses=respuestas(404, 409))
-def cargar(id: str, usuario: Usuario, request: Request, tareas: BackgroundTasks) -> Subida:
-    estado = request.app.state
-    subida = servicio.iniciar_carga(estado.config, usuario, id)
+def cargar(
+    id: str, usuario: Usuario, config: Configuracion, request: Request, tareas: BackgroundTasks
+) -> Subida:
+    subida = servicio.iniciar_carga(config, usuario, id)
     tareas.add_task(
-        servicio.ejecutar_carga, estado.config, usuario, id, transporte=estado.transporte
+        servicio.ejecutar_carga, config, usuario, id, transporte=request.app.state.transporte
     )
     return subida
 

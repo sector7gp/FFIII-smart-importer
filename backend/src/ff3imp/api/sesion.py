@@ -1,12 +1,15 @@
-"""Login, logout y usuario logueado."""
+"""Login, logout y perfil del usuario logueado."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from ff3imp import servicio_usuarios
 from ff3imp.api.errores import ErrorAPI, respuestas
-from ff3imp.auth import DURACION_SESION, DemasiadosIntentos
+from ff3imp.auth import DURACION_SESION
+from ff3imp.config import Config
+from ff3imp.servicio_usuarios import Perfil
 
 COOKIE = "ff3imp_sesion"
 
@@ -18,15 +21,46 @@ class DatosLogin(BaseModel):
     password: str = Field(max_length=1000)
 
 
-class UsuarioLogueado(BaseModel):
-    usuario: str
+class CambioPassword(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actual: str = Field(max_length=1000)
+    nueva: str = Field(max_length=1000)
 
 
-def usuario_actual(request: Request) -> str:
-    """Dependencia de todos los endpoints con sesión: el usuario sale solo de la cookie."""
+class TokenNuevo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(max_length=5000)
+
+
+class TokenGuardado(BaseModel):
+    usuario_firefly: str
+
+
+def _configuracion(request: Request) -> Config:
+    """Se arma en cada pedido: los usuarios de la web pueden cambiar sin reiniciar."""
+    return servicio_usuarios.vigente(request.app.state.config)
+
+
+Configuracion = Annotated[Config, Depends(_configuracion)]
+
+
+def _con_sesion(request: Request) -> str:
     usuario = request.app.state.auth.usuario_de(request.cookies.get(COOKIE))
     if usuario is None:
         raise ErrorAPI(401, "no_autenticado", "Iniciá sesión para continuar.")
+    return usuario
+
+
+# Solo para lo que se puede hacer con una contraseña provisoria; el resto usa `Usuario`.
+ConSesion = Annotated[str, Depends(_con_sesion)]
+
+
+def usuario_actual(usuario: ConSesion, config: Configuracion) -> str:
+    """Dependencia de los endpoints con sesión: el usuario sale solo de la cookie."""
+    if servicio_usuarios.perfil(config, usuario).debe_cambiar_password:
+        raise ErrorAPI(403, "cambiar_password", "Cambiá la contraseña provisoria para continuar.")
     return usuario
 
 
@@ -34,18 +68,51 @@ Usuario = Annotated[str, Depends(usuario_actual)]
 
 
 @router.post("/auth/login", responses=respuestas(429))
-def login(datos: DatosLogin, request: Request, response: Response) -> UsuarioLogueado:
-    try:
-        token = request.app.state.auth.login(datos.usuario, datos.password)
-    except DemasiadosIntentos as e:
-        raise ErrorAPI(
-            429,
-            "demasiados_intentos",
-            "Demasiados intentos fallidos. Probá de nuevo en unos minutos.",
-            reintentar_en=e.segundos,
-        ) from None
-    if token is None:
+def login(datos: DatosLogin, request: Request, response: Response, config: Configuracion) -> Perfil:
+    if not _entrar(datos.usuario, datos.password, request, response):
         raise ErrorAPI(401, "credenciales_invalidas", "Usuario o contraseña incorrectos.")
+    return servicio_usuarios.perfil(config, datos.usuario)
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(_: ConSesion, request: Request, response: Response) -> None:
+    response.delete_cookie(
+        COOKIE, httponly=True, samesite="strict", secure=request.url.scheme == "https"
+    )
+
+
+@router.get("/me")
+def me(usuario: ConSesion, config: Configuracion) -> Perfil:
+    return servicio_usuarios.perfil(config, usuario)
+
+
+@router.put("/me/password", status_code=204, responses=respuestas(409, 429))
+def cambiar_password(
+    datos: CambioPassword,
+    usuario: ConSesion,
+    config: Configuracion,
+    request: Request,
+    response: Response,
+) -> None:
+    auth = request.app.state.auth
+    servicio_usuarios.cambiar_password(config, auth, usuario, datos.actual, datos.nueva)
+    _entrar(usuario, datos.nueva, request, response)  # la sesión anterior ya no sirve
+
+
+@router.put("/me/token", responses=respuestas(409, 502))
+def guardar_token(
+    datos: TokenNuevo, usuario: Usuario, config: Configuracion, request: Request
+) -> TokenGuardado:
+    email = servicio_usuarios.guardar_token(
+        config, usuario, datos.token, transporte=request.app.state.transporte
+    )
+    return TokenGuardado(usuario_firefly=email)
+
+
+def _entrar(usuario: str, password: str, request: Request, response: Response) -> bool:
+    token = request.app.state.auth.login(usuario, password)
+    if token is None:
+        return False
     response.set_cookie(
         COOKIE,
         token,
@@ -54,16 +121,4 @@ def login(datos: DatosLogin, request: Request, response: Response) -> UsuarioLog
         samesite="strict",
         secure=request.url.scheme == "https",
     )
-    return UsuarioLogueado(usuario=datos.usuario)
-
-
-@router.post("/auth/logout", status_code=204)
-def logout(_: Usuario, request: Request, response: Response) -> None:
-    response.delete_cookie(
-        COOKIE, httponly=True, samesite="strict", secure=request.url.scheme == "https"
-    )
-
-
-@router.get("/me")
-def me(usuario: Usuario) -> UsuarioLogueado:
-    return UsuarioLogueado(usuario=usuario)
+    return True

@@ -38,6 +38,10 @@ def _a_lista(valor: object) -> object:
     return [valor] if isinstance(valor, str) else valor
 
 
+class FaltaToken(ErrorConfig):
+    """El usuario todavía no tiene token de Firefly."""
+
+
 class _Modelo(BaseModel):
     # extra="forbid" para que un error de tipeo en una clave no pase inadvertido.
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -126,6 +130,8 @@ class Config(_Modelo):
     # Solo los usa la API: la CLI funciona sin ellos.
     secreto_sesion: SecretStr | None = None
     passwords: dict[str, SecretStr] = {}  # hash bcrypt por usuario; sin hash no hay login
+    admin: str | None = None  # administra los usuarios de la web
+    web: frozenset[str] = frozenset()  # usuarios creados por la web (servicio_usuarios.vigente)
 
     def token(self, usuario: str) -> SecretStr:
         """Token de Firefly del usuario. Solo se exige el del usuario que se va a usar."""
@@ -133,7 +139,9 @@ class Config(_Modelo):
             conocidos = ", ".join(self.usuarios) or "ninguno"
             raise ErrorConfig(f"El usuario '{usuario}' no está en cuentas.yaml (hay: {conocidos}).")
         if usuario not in self.tokens:
-            raise ErrorConfig(f"Falta {self.usuarios[usuario].token_env} en el .env.")
+            if usuario in self.web:
+                raise FaltaToken("Falta tu token de Firefly: cargalo en la web, en tu perfil.")
+            raise FaltaToken(f"Falta {self.usuarios[usuario].token_env} en el .env.")
         return self.tokens[usuario]
 
 
@@ -175,6 +183,9 @@ def cargar_config(raiz: Path | None = None) -> Config:
     reglas = _leer_yaml(ruta_reglas, _ArchivoReglas).root if ruta_reglas.exists() else {}
     if sobran := sorted(reglas.keys() - usuarios.keys()):
         raise ErrorConfig(f"reglas.yaml nombra usuarios desconocidos: {', '.join(sobran)}.")
+    admin = (entorno.get("WEB_ADMIN") or "").strip() or next(iter(usuarios), None)
+    if admin is not None and admin not in usuarios:
+        raise ErrorConfig("WEB_ADMIN no nombra un usuario de cuentas.yaml.")
     return Config(
         ff3_url=url,
         usuarios=usuarios,
@@ -186,6 +197,7 @@ def cargar_config(raiz: Path | None = None) -> Config:
         modelo_categorias=(entorno.get("CATEGORIZER_MODEL") or "").strip() or MODELO_CATEGORIAS,
         secreto_sesion=secreto("WEB_SESSION_SECRET"),
         passwords=passwords,
+        admin=admin,
     )
 
 

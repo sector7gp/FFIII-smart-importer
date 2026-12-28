@@ -1,12 +1,25 @@
 import pytest
+from itsdangerous import URLSafeTimedSerializer
 from pydantic import SecretStr
 from typer.testing import CliRunner
 
-from ff3imp.auth import BLOQUEO, DURACION_SESION, INTENTOS, Autenticador, DemasiadosIntentos
+from ff3imp.auth import (
+    BLOQUEO,
+    DURACION_SESION,
+    INTENTOS,
+    Autenticador,
+    Credencial,
+    DemasiadosIntentos,
+)
 from ff3imp.cli import app
 from ff3imp.config import ErrorConfig, cargar_config
+from ff3imp.servicio_usuarios import credencial
 
 SECRETO = SecretStr("s" * 32)
+
+
+def de(hashes, sesion="1"):
+    return lambda u: Credencial(SecretStr(hashes[u]), sesion) if u in hashes else None
 
 
 @pytest.fixture
@@ -16,7 +29,7 @@ def reloj():
 
 @pytest.fixture
 def auth(hash_uno, reloj):
-    return Autenticador(SECRETO, {"usuario1": SecretStr(hash_uno)}, reloj=lambda: reloj[0])
+    return Autenticador(SECRETO, de({"usuario1": hash_uno}), reloj=lambda: reloj[0])
 
 
 def test_login_y_sesion(auth):
@@ -41,13 +54,24 @@ def test_token_invalido(auth, token):
 
 
 def test_token_firmado_con_otro_secreto(auth, hash_uno):
-    otro = Autenticador(SecretStr("x" * 32), {"usuario1": SecretStr(hash_uno)})
+    otro = Autenticador(SecretStr("x" * 32), de({"usuario1": hash_uno}))
     assert auth.usuario_de(otro.login("usuario1", "clave-uno")) is None
 
 
 def test_token_de_un_usuario_que_ya_no_existe(auth):
     token = auth.login("usuario1", "clave-uno")
-    assert Autenticador(SECRETO, {}).usuario_de(token) is None
+    assert Autenticador(SECRETO, de({})).usuario_de(token) is None
+
+
+def test_otra_sesion_cierra_las_abiertas(auth, hash_uno):
+    token = auth.login("usuario1", "clave-uno")
+    otra = Autenticador(SECRETO, de({"usuario1": hash_uno}, sesion="2"))
+    assert otra.usuario_de(token) is None
+
+
+def test_una_cookie_de_la_version_anterior_no_rompe(auth):
+    viejo = URLSafeTimedSerializer(SECRETO.get_secret_value(), salt="sesion").dumps("usuario1")
+    assert auth.usuario_de(viejo) is None
 
 
 def test_la_sesion_vence(auth, monkeypatch):
@@ -87,7 +111,7 @@ def test_hash_password_sirve_en_el_env(raiz):
     with (raiz / ".env").open("a") as env:
         env.write(f"WEB_PASSWORD_USUARIO1={linea}\n")
     config = cargar_config(raiz)
-    assert Autenticador(SECRETO, config.passwords).login("usuario1", "mi clave")
+    assert Autenticador(SECRETO, lambda u: credencial(config, u)).login("usuario1", "mi clave")
 
 
 def test_password_sin_hashear_en_el_env(raiz):

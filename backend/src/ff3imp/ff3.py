@@ -43,6 +43,11 @@ class CategoriaFF3(BaseModel):
     nombre: str
 
 
+class UsuarioFF3(BaseModel):
+    id: str
+    email: str
+
+
 class TransaccionFF3(BaseModel):
     """Una transacción vista desde una cuenta."""
 
@@ -85,6 +90,14 @@ class ClienteFF3:
 
     def __exit__(self, *_: object) -> None:
         self._http.close()
+
+    def usuario(self) -> UsuarioFF3:
+        """El dueño del token."""
+        try:
+            datos = self._get("about/user", {})["data"]
+            return self._modelo(UsuarioFF3, id=datos["id"], email=datos["attributes"]["email"])
+        except (KeyError, TypeError):
+            raise ErrorFF3("Firefly devolvió datos con un formato inesperado.") from None
 
     def cuentas(self) -> list[CuentaFF3]:
         """Cuentas de activo (las tarjetas también lo son: PLAN.md §13, D6)."""

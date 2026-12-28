@@ -9,7 +9,7 @@ from typing import Annotated
 
 import typer
 
-from ff3imp import auth, servicio
+from ff3imp import auth, servicio, servicio_usuarios
 from ff3imp.bd import ErrorRegistro
 from ff3imp.bootstrap import a_yaml
 from ff3imp.categorizar import SIN_CATEGORIA
@@ -22,7 +22,9 @@ from ff3imp.plan import Plan
 # Sin variables locales en los tracebacks: podrían mostrar un token.
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
 
-OpcionUsuario = Annotated[str, typer.Option("--user", help="Usuario de cuentas.yaml.")]
+OpcionUsuario = Annotated[
+    str, typer.Option("--user", help="Usuario de cuentas.yaml o creado en la web.")
+]
 Archivo = Annotated[
     Path, typer.Argument(exists=True, dir_okay=False, help="Resumen o extracto (PDF, xlsx o CSV).")
 ]
@@ -37,6 +39,10 @@ OpcionAnio = Annotated[
 OpcionRecategorizar = Annotated[
     bool, typer.Option("--recategorizar", help="Vuelve a consultar lo que Haiku no resolvió.")
 ]
+
+
+def _config(raiz: Path | None = None) -> Config:
+    return servicio_usuarios.vigente(cargar_config(raiz))
 
 
 @contextmanager
@@ -66,7 +72,7 @@ def _tabla(encabezado: Sequence[str], filas: Sequence[Sequence[str]]) -> None:
 def accounts(user: OpcionUsuario) -> None:
     """Lista las cuentas de Firefly, para completar los ff3_id de cuentas.yaml."""
     with _errores():
-        cuentas = servicio.listar_cuentas(cargar_config(), user)
+        cuentas = servicio.listar_cuentas(_config(), user)
     _tabla(
         ("ID", "NOMBRE", "TIPO", "MONEDA", "ACTIVA"),
         [(c.id, c.nombre, c.tipo, c.moneda or "-", "sí" if c.activa else "no") for c in cuentas],
@@ -77,7 +83,7 @@ def accounts(user: OpcionUsuario) -> None:
 def categories(user: OpcionUsuario) -> None:
     """Lista las categorías de Firefly."""
     with _errores():
-        categorias = servicio.listar_categorias(cargar_config(), user)
+        categorias = servicio.listar_categorias(_config(), user)
     _tabla(("ID", "NOMBRE"), [(c.id, c.nombre) for c in categorias])
 
 
@@ -93,7 +99,7 @@ def plan(
     """Muestra qué se cargaría de un archivo. No escribe nada en Firefly."""
     with _errores():
         p = servicio.preparar_plan(
-            cargar_config(), user, archivo, cuenta=cuenta, anio=anio, recategorizar=recategorizar
+            _config(), user, archivo, cuenta=cuenta, anio=anio, recategorizar=recategorizar
         )
     _mostrar_plan(p, todos)
 
@@ -109,7 +115,7 @@ def push(
 ) -> None:
     """Carga en Firefly los movimientos nuevos de un archivo, después de mostrar el plan."""
     with _errores():
-        config: Config = cargar_config()
+        config: Config = _config()
         p = servicio.preparar_plan(
             config, user, archivo, cuenta=cuenta, anio=anio, recategorizar=recategorizar
         )
@@ -139,7 +145,7 @@ def rollback(
 ) -> None:
     """Borra de Firefly las transacciones que creó una carga."""
     with _errores():
-        config = cargar_config()
+        config = _config()
         p = servicio.preparar_rollback(config, user, lote)
         typer.echo(
             f"Lote {p.lote.id}: {p.lote.archivo}, cuenta {p.lote.cuenta},"
@@ -186,9 +192,7 @@ def bootstrap_rules(
         raiz = buscar_raiz(Path.cwd())
         # data/ está ignorada por git: las descripciones del historial son datos personales.
         salida = salida or raiz / "data" / "reglas-propuestas.yaml"
-        p = servicio.proponer_reglas(
-            cargar_config(raiz), user, desde.date(), date.today(), minimo=minimo
-        )
+        p = servicio.proponer_reglas(_config(raiz), user, desde.date(), date.today(), minimo=minimo)
         existe = salida.exists()  # puede estar a medio revisar
         if not existe:
             salida.parent.mkdir(parents=True, exist_ok=True)
